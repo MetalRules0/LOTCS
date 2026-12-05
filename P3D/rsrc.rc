@@ -1,0 +1,13 @@
+600 MENUEX
+BEGIN
+	POPUP "&File"
+	BEGIN
+		MENUITEM "&Exit", 1000
+	END
+	POPUP "&About"
+	BEGIN
+		MENUITEM "&Power3D", 1900
+		MENUITEM "&Discord", 1950
+	END
+	MENUITEM "&Debug", 1850
+END

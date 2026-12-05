@@ -1,0 +1,55 @@
+# Legacy of the Chaos Soul
+<img src="resources/wet_dog.png" alt="Icon" width="512" height="512">
+
+> ###### Check out the [discord server](https://discord.gg/pD3qwdBd4f)!
+## What is it?
+LotCS is a 3D turn-based RPG for Windows 95 or above, similar to the Paper Mario series.
+
+The game is made to run on vintage hardware, leveraging the custom Power3D Engine.
+> ###### Note: See [/P3D/](./P3D) for Power3D source code and [API reference](./P3D/README.md).
+## Compilation:
+> ###### Note: Linux is required to build LOTCS.
+1: Install these programs with your package manager:
+- WINE
+- GCC
+- MinGW-i686-GCC
+
+2: Install the [MASM32 SDK](http://www.masm32.com/download.htm) - which is required to assemble Power3D - to your default WINE prefix.
+
+> ###### Note: This can be done by simply running the installer in WINE. When prompted, install to the default path (`C:\masm32`).
+
+3: Clone the repository.
+
+4: Mark `build.sh` as executable.
+
+5: Run `build.sh`.
+
+This will produce `LOTCS.EXE`, `Power3D.dll` and a `textures\` folder (keep it next to the EXE). `LOTCS.EXE` is compiled with i586 instructions.
+
+## 3D renderer
+Real 3D (free camera with yaw and pitch):
+
+| file | what it does |
+|---|---|
+| `render.c/.h` | frame setup, camera, texture table, `Render_Tile()` |
+| `triangle.c/.h` | frustum clipping, 1/z depth buffer, perspective-correct textured scanline rasterizer |
+| `texpack.c/.h` | texture pack folder scanning + hot swapping (Packs menu) |
+| `texture.c/.h` | BMP loader: 1/4/**8**/**16**/**24**/32 bit, bottom-up or top-down, any size (stretched to a power of two) |
+| `camera.c` | builds the camera basis from the player's position and angles (degrees) |
+
+Conventions: left-handed, +X right, +Y up, +Z forward at yaw 0. Triangles must be **clockwise seen from the visible side** (back faces are culled unless `RT_DOUBLESIDED`). `AddQuad()` / `AddBox()` in `main.c` take care of this. Texture V = 0 is the top row of the image.
+
+Controls in the demo: Up/Down = walk, Left/Right = turn, Q/E = look up/down.
+
+## Texture packs
+Textures live in packs: `textures\Default\` ships with the game and every other folder under `textures\` that holds at least one `.bmp` is listed as an extra pack (the folder name is the pack name).
+
+- Menu bar > **Packs**: click a pack to switch to it (hot swap, no restart). The current pack is ticked.
+- The list is rescanned every time the menu opens, so folders added while the game runs show up. **Reload current pack** re-reads the BMPs of the current pack.
+- A pack may contain only some of the textures; missing ones come from `Default`.
+- Old layouts with loose BMPs directly in `textures\` still work as a last-resort fallback.
+
+See [`textures/README.txt`](./textures/README.txt). RLE-compressed BMPs are not supported.
+`texpack.c/.h` does the scanning and swapping (Win32 `FindFirstFileA` only, so it runs on Windows 95 and up).
+
+> ###### License: This code is licensed under GNU GPL v3. Read [LICENSE](./LICENSE) for more details.

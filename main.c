@@ -1,0 +1,391 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h> // memcpy / memset
+#include <stdint.h>
+#include <stdbool.h>
+#include <math.h>
+#include <windows.h>
+#include "power3d.h" // main engine header
+#include "collide.h" // done
+#include "player.h" //done
+#include "camera.h" //done
+#include "polygon.h" // done
+#include "render.h" // 3D renderer (render.c, triangle.c, texture.c)
+#include "texpack.h" // texture pack scanning / hot swapping
+
+
+Player playerdata;
+Camera viewport; 
+LevelHeader gym;
+char videomode;
+bool debug_toggle = FALSE;
+int fps_count; // for later ; MetalRules
+int tps_count;
+
+#define MAX_LEVEL_TILES 512
+
+// ---------------------------------------------------------------------------
+// level building
+// ---------------------------------------------------------------------------
+
+int Draw_backround(int color) {
+
+    // set up the loop for the scan lines
+    for (int j = 0; j < SCREEN_HEIGHT; j++) {
+    // draw a scan line
+        for (int i = 0; i < SCREEN_WIDTH; i++) {
+            // set the pixel on the screen of the desired color
+            _SetPixel(i, j, color);
+
+        }
+
+    }
+        return 0;
+}
+
+// Appends a tile to the level's render list. Returns its index, or -1 when full.
+int AddRenderPlane(LevelHeader *finalmap, const RenderTile *ntile) {
+
+    if (finalmap->RenderSize >= MAX_LEVEL_TILES) return -1;
+
+    int spot = finalmap->RenderSize * (int)sizeof(RenderTile);
+    unsigned char *base = (unsigned char *)finalmap->map_OffsetAddr;
+    RenderTile *addptr = (RenderTile *)(base + finalmap->RenderOffset + spot);
+    memcpy(addptr, ntile, sizeof(RenderTile));
+    return finalmap->RenderSize++;
+
+}
+
+int AddCollisionTile(LevelHeader *finalmap, const CollisionTile *ntile) {
+
+    if (finalmap->CollisionSize >= MAX_LEVEL_TILES) return -1;
+
+    int spot = finalmap->CollisionSize * (int)sizeof(CollisionTile);
+    unsigned char *base = (unsigned char *)finalmap->map_OffsetAddr;
+    CollisionTile *addptr = (CollisionTile *)(base + finalmap->CollisionOffset + spot);
+    memcpy(addptr, ntile, sizeof(CollisionTile));
+    return finalmap->CollisionSize++;
+
+}
+
+LevelHeader NewLevel(int xdim, int ydim, int zdim) {
+
+	
+  LevelHeader newmap = {0};
+
+    if (xdim <= 0 || ydim <= 0 || zdim <= 0) {
+        return newmap;
+    }
+
+    newmap.width = (float)xdim;
+    newmap.height = (float)zdim;
+    newmap.depth = (float)ydim;
+
+    /* Keep the existing map layout, but calculate sizes without signed overflow. */
+    size_t collision_bytes = (size_t)xdim * (size_t)ydim * 32u;
+    size_t collision_offset = 128u;
+    size_t render_offset = collision_bytes + 64u ;
+    size_t allocation_size = render_offset + 0x000FFFFFu;
+
+    if (collision_offset > INT_MAX || render_offset > INT_MAX ||
+        allocation_size > INT_MAX) {
+        return newmap;
+    }
+
+    newmap.CollisionOffset = (int)collision_offset;
+    newmap.RenderOffset = (int)render_offset;
+    newmap.CollisionSize = 0;
+    newmap.RenderSize = 24; // tile count
+    newmap.totalmapsize = (int)allocation_size;
+
+    void *memory = VirtualAlloc(NULL, allocation_size,
+                                MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    if (memory == NULL) {
+        newmap.totalmapsize = 0;
+        newmap.RenderSize = 0;
+        return newmap;
+    }
+
+    newmap.map_OffsetAddr = (int *)memory;
+    return newmap;
+
+}
+
+static Vec3f V3(float x, float y, float z) {
+    Vec3f v = { x, y, z };
+    return v;
+}
+
+// A quad = two triangles (p0,p1,p2) and (p0,p2,p3). Give the corners CLOCKWISE as
+// seen from the side that must be visible. The texture is repeated `repeat` times
+// across the quad: p0 = (0,0), p1 = (0,v), p2 = (u,v), p3 = (u,0) in texture space,
+// i.e. looking at the quad, p0 is the bottom-left and the texture stands upright
+// when the corners are given bottom-left, top-left, top-right, bottom-right.
+static void AddQuad(LevelHeader *map, Vec3f p0, Vec3f p1, Vec3f p2, Vec3f p3,
+                    int texture, uint32_t color, float repeat_u, float repeat_v,uint32_t tileflags) {
+
+    RenderTile t;
+    memset(&t, 0, sizeof(t));
+    t.flags = tileflags;
+    t.color = color;
+    t.texture = texture;
+
+    // v = 1 is the BOTTOM of the image (bitmaps are stored top row first), so the
+    // bottom-left corner gets v = repeat_v.
+    t.a = p0; t.uva.u = 0.0f;       t.uva.v = repeat_v;
+    t.b = p1; t.uvb.u = 0.0f;       t.uvb.v = 0.0f;
+    t.c = p2; t.uvc.u = repeat_u;   t.uvc.v = 0.0f;
+    AddRenderPlane(map, &t);
+
+    t.a = p0; t.uva.u = 0.0f;       t.uva.v = repeat_v;
+    t.b = p2; t.uvb.u = repeat_u;   t.uvb.v = 0.0f;
+    t.c = p3; t.uvc.u = repeat_u;   t.uvc.v = repeat_v;
+    AddRenderPlane(map, &t);
+}
+
+// Axis-aligned box. All six faces are visible from the OUTSIDE; the textures
+// are assigned per axis pair so each of the 8/16/24 bit demo textures shows up.
+static void AddBox(LevelHeader *map, float x0, float y0, float z0, float x1, float y1, float z1,
+                   int tex_z, int tex_x, int tex_y) {
+
+    const uint32_t col = 0xFFFFFFFF;
+    // -Z face (seen from -Z, looking towards +Z: +X is to the right)
+    AddQuad(map, V3(x0, y0, z0), V3(x0, y1, z0), V3(x1, y1, z0), V3(x1, y0, z0), tex_z, col, 1, 1, RT_VISIBLE);
+    // +Z face (seen from +Z, looking towards -Z: +X is to the left)
+    AddQuad(map, V3(x1, y0, z1), V3(x1, y1, z1), V3(x0, y1, z1), V3(x0, y0, z1), tex_z, col, 1, 1, RT_VISIBLE);
+    // +X face (seen from +X, looking towards -X: +Z is to the right... -Z is right)
+    AddQuad(map, V3(x1, y0, z0), V3(x1, y1, z0), V3(x1, y1, z1), V3(x1, y0, z1), tex_x, col, 1, 1, RT_VISIBLE);
+    // -X face
+    AddQuad(map, V3(x0, y0, z1), V3(x0, y1, z1), V3(x0, y1, z0), V3(x0, y0, z0), tex_x, col, 1, 1, RT_VISIBLE);
+    // +Y face (top, seen from above with +Z up the screen)
+    AddQuad(map, V3(x0, y1, z0), V3(x0, y1, z1), V3(x1, y1, z1), V3(x1, y1, z0), tex_y, col, 1, 1, RT_VISIBLE);
+    // -Y face (bottom, seen from below)
+    AddQuad(map, V3(x0, y0, z1), V3(x0, y0, z0), V3(x1, y0, z0), V3(x1, y0, z1), tex_y, col, 1, 1, RT_VISIBLE);
+}
+
+// ---------------------------------------------------------------------------
+// textures
+// ---------------------------------------------------------------------------
+
+#ifdef _WIN32
+#define ID_PACK_BASE   3000
+#define ID_PACK_RELOAD 3100
+
+static HWND g_engine_hwnd = NULL;
+static HMENU g_pack_menu = NULL;
+static WNDPROC g_engine_proc = NULL;
+
+static HWND FindEngineWindow(void) {
+    HWND hwnd = NULL;
+    while ((hwnd = FindWindowExA(NULL, hwnd, "P3D_Class", NULL)) != NULL) {
+        DWORD pid = 0;
+        GetWindowThreadProcessId(hwnd, &pid);
+        if (pid == GetCurrentProcessId()) break;
+    }
+    return hwnd;
+}
+
+static void FillPackMenu(void) {
+    int i, n = GetMenuItemCount(g_pack_menu);
+    while (n-- > 0) DeleteMenu(g_pack_menu, 0, MF_BYPOSITION);
+
+    for (i = 0; i < TexPack_Count(); i++) {
+        char text[2 * TEXPACK_LABEL_MAX + 2];
+        const char *label = TexPack_Label(i);
+        size_t o = 0;
+        while (*label && o + 2 < sizeof(text)) {
+            if (*label == '&') text[o++] = '&';
+            text[o++] = *label++;
+        }
+        text[o] = 0;
+        AppendMenuA(g_pack_menu, MF_STRING | (i == TexPack_Current() ? MF_CHECKED : 0), ID_PACK_BASE + i, text);
+    }
+    AppendMenuA(g_pack_menu, MF_SEPARATOR, 0, NULL);
+    AppendMenuA(g_pack_menu, MF_STRING, ID_PACK_RELOAD, "&Reload current pack");
+}
+
+static LRESULT CALLBACK PackWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_INITMENUPOPUP && (HMENU)wp == g_pack_menu) {
+        TexPack_Refresh();
+        FillPackMenu();
+    } else if (msg == WM_COMMAND && HIWORD(wp) == 0) {
+        int id = (int)LOWORD(wp);
+        if (id >= ID_PACK_BASE && id < ID_PACK_BASE + TEXPACK_MAX) {
+            TexPack_Select(id - ID_PACK_BASE);
+            return 0;
+        }
+        if (id == ID_PACK_RELOAD) {
+            TexPack_Rescan();
+            return 0;
+        }
+    }
+    return CallWindowProcA(g_engine_proc, hwnd, msg, wp, lp);
+}
+
+static void InstallPacksMenu(void) {
+    HMENU bar;
+    g_engine_hwnd = FindEngineWindow();
+    if (!g_engine_hwnd) return;
+    bar = GetMenu(g_engine_hwnd);
+    if (!bar) return;
+    g_pack_menu = CreatePopupMenu();
+    if (!g_pack_menu) return;
+    FillPackMenu();
+    if (!InsertMenuA(bar, 2, MF_BYPOSITION | MF_POPUP | MF_STRING, (UINT_PTR)g_pack_menu, "&Packs")) {
+        AppendMenuA(bar, MF_POPUP | MF_STRING, (UINT_PTR)g_pack_menu, "&Packs");
+    }
+    g_engine_proc = (WNDPROC)GetWindowLongA(g_engine_hwnd, GWL_WNDPROC);
+    SetWindowLongA(g_engine_hwnd, GWL_WNDPROC, (LONG)(LONG_PTR)PackWndProc);
+    DrawMenuBar(g_engine_hwnd);
+}
+#endif
+
+#define DEG2RAD 0.01745329251994329577f // player/camera angles are stored in degrees
+
+void gameloop() {
+
+    
+    // forward is +Z (the camera looks down +Z at yaw 0)
+    if (_iskeydown(LKEY_UP))    MovePlayer_Relative(&playerdata, 0.0f,  1.0f, 0.3f);
+    if (_iskeydown(LKEY_DOWN))  MovePlayer_Relative(&playerdata, 0.0f, -1.0f, 0.3f);
+    // TurnPlayer scales by 0.15, so 10.0f is 1.5 degrees per tick
+    if (_iskeydown(LKEY_RIGHT)) TurnPlayer(&playerdata,  10.0f, 0.0f, 85.0f, -85.0f);
+    if (_iskeydown(LKEY_LEFT))  TurnPlayer(&playerdata, -10.0f, 0.0f, 85.0f, -85.0f);
+    // Q / E look up / down (it is a real 3D camera now, not 2.5D)
+    if (_iskeydown(LKEY_R))     TurnPlayer(&playerdata, 0.0f,  10.0f, 85.0f, -85.0f);
+    if (_iskeydown(LKEY_L))     TurnPlayer(&playerdata, 0.0f, -10.0f, 85.0f, -85.0f);
+
+    MovePlayer_xyz(&playerdata, &gym);
+    update_camera(&viewport, &playerdata); 
+
+    
+    return;
+
+}
+
+void videoloop() {
+    _DrawSky(0, SKYCOLOR); // flags unused for now; fills the whole video layer
+
+    void *framebuffer = _GetFrameBuffer();
+    if (framebuffer) {
+
+        unsigned char *base = (unsigned char *)gym.map_OffsetAddr;
+        RenderTile *planes = (RenderTile *)(base + gym.RenderOffset);
+
+        Render_BeginFrame(framebuffer); // clears the depth buffer
+        Render_SetCamera(&viewport);
+
+        for (int i = 0; i < gym.RenderSize; i++) {
+            Render_Tile(&planes[i]);
+        }
+    }
+
+    // text API test: drawn last so it ends up on top of the scene
+	if (debug_toggle == TRUE) {
+		int ms = _GetFrameRate();
+		_Print_string(4, 4, "LEGACY OF THE CHAOS SOUL c0.09_05", 0xFFFFFFFF);
+		_Print_string(4, 14, "FPS:\nX:\nY:\nZ:", 0xFFFFFF00);
+		_Print_string(4, 46, "PACK:", 0xFFFFFF00);
+		_Print_string(4 + 6 * TEXT_CELL_W, 46, TexPack_Label(TexPack_Current()), 0xFFFFFF00);
+		_Print_int(6 + 4 * TEXT_CELL_W, 14, ms > 0 ? 1000 / ms : 0, 0xFFFFFF00); // _GetFrameRate() can be 0 or -1
+		_Print_int(6 + 2 * TEXT_CELL_W, 22, (int)playerdata.x, 0xFFFFFF00);
+		_Print_int(6 + 2 * TEXT_CELL_W, 30, (int)playerdata.y, 0xFFFFFF00);
+		_Print_int(6 + 2 * TEXT_CELL_W, 38, (int)playerdata.z, 0xFFFFFF00);
+	}
+}
+
+void debugtoggler() {
+	debug_toggle = !debug_toggle;
+}
+
+#ifdef _WIN32
+// Power3D creates its window with SCREEN_WIDTH x SCREEN_HEIGHT as the OUTER size,
+// so the title bar, menu and borders eat into the picture. Grow the window so the
+// CLIENT area is exactly the framebuffer size, and centre it.
+// (The proper place for this is LibMain in P3D/power3d.asm.)
+static void FitWindowToFramebuffer(void) {
+    HWND hwnd = FindEngineWindow();
+    RECT rc;
+    LONG style, exstyle;
+    int w, h;
+
+    if (!hwnd) return;
+
+    rc.left = 0; rc.top = 0; rc.right = SCREEN_WIDTH; rc.bottom = SCREEN_HEIGHT;
+    style = GetWindowLongA(hwnd, GWL_STYLE);
+    exstyle = GetWindowLongA(hwnd, GWL_EXSTYLE);
+    AdjustWindowRectEx(&rc, (DWORD)style, GetMenu(hwnd) != NULL, (DWORD)exstyle);
+    w = rc.right - rc.left;
+    h = rc.bottom - rc.top;
+
+    SetWindowPos(hwnd, NULL, (GetSystemMetrics(SM_CXSCREEN) - w) / 2, (GetSystemMetrics(SM_CYSCREEN) - h) / 2,
+                 w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+}
+#endif
+
+int main() {
+ 
+    CameraInitData viewdata = {0};
+    viewdata.flags = CAMERA_UPDATE_CALCULATE;
+    viewdata.UpdateMode = 1;
+    viewdata.vfov = 80;
+    
+    playerdata.x = 0;
+    playerdata.y = 32;
+    playerdata.z = 0;
+
+    CollisionTile boundary = {0};
+
+    gym = NewLevel(256, 64, 256);
+
+    // --- textures: one BMP per bit depth, so all three loaders get used -------
+    TexPack_Init();
+    int tex_brick24 = TexPack_Register("gym_wall.bmp",   0xFF3060C0); // 24 bit
+    int tex_crate16 = TexPack_Register("crate16.bmp", 0xFFC09040); // 16 bit (5-6-5)
+    int tex_tile8   = TexPack_Register("gym_floor.bmp",   0xFF3060C0); //  8 bit (palette)
+    int tex_ceiling = TexPack_Register("gym_top.bmp",   0xFF021845);
+
+
+    // --- the room: floor at y = 26, walls up to y = 64, x/z from -256 to 256 ---
+        const float x0 = -256.0f, x1 = 256.0f, z0 = -256.0f, z1 = 256.0f, yf = 26.0f, yt = 64.0f;
+        // floor (seen from above, +Z up the screen) - tiled 16 times
+        AddQuad(&gym, V3(x0, yf, z0), V3(x0, yf, z1), V3(x1, yf, z1), V3(x1, yf, z0), tex_tile8, GRASSCOLOR, 24, 24, RT_VISIBLE);
+        // ceiling (the top of the gym)
+        AddQuad(&gym, V3(x0, yt, z0), V3(x0, yt, z1), V3(x1, yt, z1), V3(x1, yt, z0), tex_ceiling, GRASSCOLOR, 32, 32, RT_VISIBLE | RT_DOUBLESIDED);
+        // walls, seen from INSIDE the room
+        AddQuad(&gym, V3(x0, yf, z1), V3(x0, yt, z1), V3(x1, yt, z1), V3(x1, yf, z1), tex_brick24, WALLCOLOR, 64, 8, RT_VISIBLE); // +Z
+        AddQuad(&gym, V3(x1, yf, z0), V3(x1, yt, z0), V3(x0, yt, z0), V3(x0, yf, z0), tex_brick24, WALLCOLOR, 64, 8, RT_VISIBLE); // -Z
+        AddQuad(&gym, V3(x1, yf, z1), V3(x1, yt, z1), V3(x1, yt, z0), V3(x1, yf, z0), tex_brick24, WALLCOLOR, 64, 8, RT_VISIBLE); // +X
+        AddQuad(&gym, V3(x0, yf, z0), V3(x0, yt, z0), V3(x0, yt, z1), V3(x0, yf, z1), tex_brick24, WALLCOLOR, 64, 8, RT_VISIBLE);// -X
+    
+
+    // --- the cube: 16 units wide, standing on the floor in front of the player ---
+    AddBox(&gym, -8.0f, 26.0f, 40.0f, 8.0f, 42.0f, 56.0f, tex_brick24, tex_crate16, tex_tile8);
+
+    boundary.xpos = 0;
+    boundary.zpos = 0;
+    boundary.ypos = yf;
+    boundary.xsize = x0 * 2;
+    boundary.zsize = z0 * 2;
+    boundary.flags = COLLISION_FLOOR;
+
+    AddCollisionTile(&gym, &boundary);  
+
+    //load the main level
+    make_camera(&viewport, &viewdata, &playerdata);
+    _SetWindowTitle("Legacy of the Chaos Soul");
+    _SetWindowIcon(500, 32, 32, 1);
+    _SetWindowIcon(510, 16, 16, 0);
+#ifdef _WIN32
+    InstallPacksMenu();
+    FitWindowToFramebuffer();
+#endif
+    _Timer_new(20);
+    _SetFrameRate(16);
+    _SetCoreProc(&gameloop, 1); // function 1 gets called 20 times a second
+    _SetCoreProc(&videoloop, 2); // funtion 2 has no limit to how often it can get called
+    _SetCoreProc(&debugtoggler, 3); // function 3 is only called when the debug menu option is selected
+    _StartEngine();
+    Render_FreeTextures();
+    return 1;
+}
