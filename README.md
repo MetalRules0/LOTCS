@@ -44,7 +44,7 @@ Controls in the demo: Up/Down = walk, Left/Right = turn, Q/E = look up/down.
 ## Texture packs
 Textures live in packs: `textures\Default\` ships with the game and every other folder under `textures\` that holds at least one `.bmp` is listed as an extra pack (the folder name is the pack name).
 
-- Menu bar > **Packs**: click a pack to switch to it (hot swap, no restart). The current pack is ticked.
+- Menu bar > **Packs**: click a pack to switch to it. The current pack is ticked.
 - The list is rescanned every time the menu opens, so folders added while the game runs show up. **Reload current pack** re-reads the BMPs of the current pack.
 - A pack may contain only some of the textures; missing ones come from `Default`.
 - Old layouts with loose BMPs directly in `textures\` still work as a last-resort fallback.
