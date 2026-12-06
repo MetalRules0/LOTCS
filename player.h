@@ -23,6 +23,7 @@ typedef struct {
 	AABB bb;
 	float width;
 	float height;
+	float eye_height;
 	bool is_onground;
 	int misc;
 

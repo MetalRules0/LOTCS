@@ -10,46 +10,43 @@ void MovePlayer_xyz(Player *ps, LevelHeader *map) {
 	float decel = 0.4f;
 	float gravity = -0.49f;
 	AABB tilebox;
-	Vec3f newpos;
-	 
+	AABB pbb = Get_AABB_Player(ps);
+	float dx = ps->Xmot;
+	float dy = ps->Ymot;
+	float dz = ps->Zmot;
+	float wanted_dy = ps->Ymot;
 	CollisionTile *geoptr;
-	 
-	newpos.x = ps->x + ps->Xmot;
-	newpos.y = ps->y + ps->Ymot;
-	newpos.z = ps->z + ps->Zmot;	
-	 
+	int i;
+
 	geoptr = (CollisionTile *)((unsigned char *) map->map_OffsetAddr + map->CollisionOffset);
-	 
-	 // getPlayerAABB(&newplayerbb, nx, ny, nz);
-	for (int i = 0; i < map->CollisionSize; i++) {
-     // AABB data gets overwritten every time a new tile is called so it doesn't really matter that much
+
+	for (i = 0; i < map->CollisionSize; i++) {
 		RegisterCollisionTile(&tilebox, &geoptr[i]);
-		// correct the player's movement to comply with AABB
-		Vec3f mc = getAABBClip(&ps->bb, &tilebox);
-		// check for player direction in order to correct movement properly
-	if (ps->Xmot < 0.0f) {
-        newpos.x += mc.x;
-	} else {
-        newpos.x -= mc.x;
+		dy = AABB_clipYCollide(&tilebox, &pbb, dy);
+	}
+	pbb.y0 += dy;
+	pbb.y1 += dy;
+
+	for (i = 0; i < map->CollisionSize; i++) {
+		RegisterCollisionTile(&tilebox, &geoptr[i]);
+		dx = AABB_clipXCollide(&tilebox, &pbb, dx);
+	}
+	pbb.x0 += dx;
+	pbb.x1 += dx;
+
+	for (i = 0; i < map->CollisionSize; i++) {
+		RegisterCollisionTile(&tilebox, &geoptr[i]);
+		dz = AABB_clipZCollide(&tilebox, &pbb, dz);
 	}
 
-    if (ps->Ymot < 0.0f) {
-        newpos.y += mc.y;
-	} else {
-        newpos.y -= mc.y;
-	}
-    if (ps->Zmot < 0.0f) {
-        newpos.z += mc.z;
-	} else {
-        newpos.z -= mc.z;
-	}
-    }
+	ps->x += dx;
+	ps->y += dy;
+	ps->z += dz;
 
-    ps->x = newpos.x;
-    if (!ps->is_onground) {
-		ps->y = newpos.y;
+	ps->is_onground = (wanted_dy < 0.0f && dy > wanted_dy);
+	if (ps->is_onground) {
+		ps->Ymot = 0.0f;
 	}
-    ps->z = newpos.z;
 
 	// reduce over time but dont allow them to go away from 0, especally if negitive
 	if (ps->Xmot < 0.0f ) {
@@ -123,8 +120,8 @@ AABB Get_AABB_Player(Player *source) {
 	box.z0 = source->z - (source->width / 2);
 	box.x1 = source->x + (source->width / 2);
 	box.z1 = source->z + (source->width / 2);
-	box.y1 = source->y + source->height;
-	box.y0 = source->y; // the player stands here
+	box.y0 = source->y - source->eye_height;
+	box.y1 = box.y0 + source->height;
 	return box;
 
 }

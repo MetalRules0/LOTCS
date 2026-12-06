@@ -8,8 +8,8 @@ echo.
 echo.
 
 echo Assembling source...
-C:\masm32\bin\rc /r rsrc.rc
-C:\masm32\bin\ml /nologo /c /coff /Cp power3d.asm
+C:\masm32\bin\rc.exe /r rsrc.rc
+C:\masm32\bin\ml.exe /nologo /c /coff /Cp power3d.asm
 echo.
 echo.
 
@@ -19,7 +19,7 @@ if NOT exist power3d.def (
 )
 
 echo Linking binaries...
-C:\masm32\bin\link /nologo /SUBSYSTEM:WINDOWS /DLL /DEF:power3d.def power3d.obj rsrc.res
+C:\masm32\bin\link.exe /nologo /SUBSYSTEM:WINDOWS /DLL /DEF:power3d.def power3d.obj rsrc.res
 echo.
 echo.
 

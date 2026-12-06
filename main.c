@@ -240,6 +240,14 @@ static void InstallPacksMenu(void) {
 }
 #endif
 
+#define ROOM_LIMIT 240.0f
+
+static float ClampToRoom(float v) {
+    if (v > ROOM_LIMIT) return ROOM_LIMIT;
+    if (v < -ROOM_LIMIT) return -ROOM_LIMIT;
+    return v;
+}
+
 #define DEG2RAD 0.01745329251994329577f // player/camera angles are stored in degrees
 
 void gameloop() {
@@ -256,6 +264,8 @@ void gameloop() {
     if (_iskeydown(LKEY_L))     TurnPlayer(&playerdata, 0.0f, -10.0f, 85.0f, -85.0f);
 
     MovePlayer_xyz(&playerdata, &gym);
+    playerdata.x = ClampToRoom(playerdata.x);
+    playerdata.z = ClampToRoom(playerdata.z);
     update_camera(&viewport, &playerdata); 
 
     
@@ -333,6 +343,9 @@ int main() {
     playerdata.x = 0;
     playerdata.y = 32;
     playerdata.z = 0;
+    playerdata.width = 8.0f;
+    playerdata.height = 8.0f;
+    playerdata.eye_height = 6.0f;
 
     CollisionTile boundary = {0};
 
@@ -365,8 +378,8 @@ int main() {
     boundary.xpos = 0;
     boundary.zpos = 0;
     boundary.ypos = yf;
-    boundary.xsize = x0 * 2;
-    boundary.zsize = z0 * 2;
+    boundary.xsize = x1 - x0;
+    boundary.zsize = z1 - z0;
     boundary.flags = COLLISION_FLOOR;
 
     AddCollisionTile(&gym, &boundary);  
