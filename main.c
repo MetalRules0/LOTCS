@@ -167,6 +167,14 @@ static void AddBox(LevelHeader *map, float x0, float y0, float z0, float x1, flo
 // textures
 // ---------------------------------------------------------------------------
 
+#define SPEED_MIN_TENTHS 1
+#define SPEED_MAX_TENTHS 200
+static int g_speed_tenths = 10;
+
+static float MoveSpeed(void) {
+    return 0.03f * (float)g_speed_tenths;
+}
+
 #ifdef _WIN32
 #define ID_PACK_BASE   3000
 #define ID_PACK_RELOAD 3100
@@ -204,12 +212,156 @@ static void FillPackMenu(void) {
     AppendMenuA(g_pack_menu, MF_STRING, ID_PACK_RELOAD, "&Reload current pack");
 }
 
+#define ID_MOUSE_TOGGLE    3200
+#define ID_MOUSE_SENS_BASE 3210
+#define MOUSE_SENS_COUNT   3
+
+static HMENU g_mouse_menu = NULL;
+static int g_mouse_enabled = 0;
+static int g_mouse_in_menu = 0;
+static int g_mouse_skip = 0;
+static int g_cursor_hidden = 0;
+static int g_mouse_sens = 1;
+static int g_esc_was_down = 1;
+static const float g_sens_values[MOUSE_SENS_COUNT] = { 0.08f, 0.15f, 0.30f };
+
+static void SetCursorHidden(int hidden) {
+    if (hidden && !g_cursor_hidden) { ShowCursor(FALSE); g_cursor_hidden = 1; }
+    else if (!hidden && g_cursor_hidden) { ShowCursor(TRUE); g_cursor_hidden = 0; }
+}
+
+static int GetWindowCenter(POINT *pt) {
+    RECT rc;
+    if (!g_engine_hwnd || !GetClientRect(g_engine_hwnd, &rc)) return 0;
+    pt->x = (rc.right - rc.left) / 2;
+    pt->y = (rc.bottom - rc.top) / 2;
+    return ClientToScreen(g_engine_hwnd, pt) != 0;
+}
+
+static void RefreshMouseMenu(void) {
+    if (!g_mouse_menu) return;
+    CheckMenuItem(g_mouse_menu, ID_MOUSE_TOGGLE, MF_BYCOMMAND | (g_mouse_enabled ? MF_CHECKED : MF_UNCHECKED));
+    CheckMenuRadioItem(g_mouse_menu, ID_MOUSE_SENS_BASE, ID_MOUSE_SENS_BASE + MOUSE_SENS_COUNT - 1,
+                       ID_MOUSE_SENS_BASE + g_mouse_sens, MF_BYCOMMAND);
+}
+
+static void SetMouseCamera(int enabled) {
+    POINT c;
+    g_mouse_enabled = enabled;
+    if (enabled) {
+        g_mouse_skip = 1;
+        if (GetWindowCenter(&c)) SetCursorPos(c.x, c.y);
+        SetCursorHidden(1);
+    } else {
+        SetCursorHidden(0);
+    }
+    RefreshMouseMenu();
+}
+
+static void PollMouseCamera(void) {
+    POINT cur, c;
+    int esc_down;
+
+    if (!g_mouse_enabled || !g_engine_hwnd) return;
+
+    esc_down = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
+    if (esc_down && !g_esc_was_down && GetForegroundWindow() == g_engine_hwnd) {
+        g_esc_was_down = esc_down;
+        SetMouseCamera(0);
+        return;
+    }
+    g_esc_was_down = esc_down;
+
+    if (g_mouse_in_menu || GetForegroundWindow() != g_engine_hwnd) return;
+    if (!GetWindowCenter(&c) || !GetCursorPos(&cur)) return;
+
+    if (g_mouse_skip) {
+        g_mouse_skip = 0;
+    } else if (cur.x != c.x || cur.y != c.y) {
+        playerdata.yrot += (float)(cur.x - c.x) * g_sens_values[g_mouse_sens];
+        playerdata.xrot -= (float)(cur.y - c.y) * g_sens_values[g_mouse_sens];
+        if (playerdata.xrot > 85.0f) playerdata.xrot = 85.0f;
+        if (playerdata.xrot < -85.0f) playerdata.xrot = -85.0f;
+        update_camera(&viewport, &playerdata);
+    }
+    SetCursorPos(c.x, c.y);
+}
+
+#define ID_SPEED_LABEL  3300
+#define ID_SPEED_UP     3301
+#define ID_SPEED_DOWN   3302
+#define ID_SPEED_RESET  3303
+#define ID_SPEED_PRESET 3310
+#define SPEED_PRESET_COUNT 6
+
+static HMENU g_speed_menu = NULL;
+static const int g_speed_presets[SPEED_PRESET_COUNT] = { 5, 10, 20, 30, 50, 100 };
+
+static void RefreshSpeedMenu(void) {
+    char text[32];
+    int i;
+    if (!g_speed_menu) return;
+    sprintf(text, "Speed: %d.%dx", g_speed_tenths / 10, g_speed_tenths % 10);
+    ModifyMenuA(g_speed_menu, ID_SPEED_LABEL, MF_BYCOMMAND | MF_STRING | MF_GRAYED, ID_SPEED_LABEL, text);
+    for (i = 0; i < SPEED_PRESET_COUNT; i++) {
+        CheckMenuItem(g_speed_menu, ID_SPEED_PRESET + i,
+                      MF_BYCOMMAND | (g_speed_presets[i] == g_speed_tenths ? MF_CHECKED : MF_UNCHECKED));
+    }
+}
+
+static void SetSpeed(int tenths) {
+    if (tenths < SPEED_MIN_TENTHS) tenths = SPEED_MIN_TENTHS;
+    if (tenths > SPEED_MAX_TENTHS) tenths = SPEED_MAX_TENTHS;
+    g_speed_tenths = tenths;
+    RefreshSpeedMenu();
+}
+
 static LRESULT CALLBACK PackWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == WM_INITMENUPOPUP && (HMENU)wp == g_pack_menu) {
         TexPack_Refresh();
         FillPackMenu();
+    } else if (msg == WM_INITMENUPOPUP && (HMENU)wp == g_mouse_menu) {
+        RefreshMouseMenu();
+    } else if (msg == WM_INITMENUPOPUP && (HMENU)wp == g_speed_menu) {
+        RefreshSpeedMenu();
+    } else if (msg == WM_ENTERMENULOOP) {
+        g_mouse_in_menu = 1;
+        if (g_mouse_enabled) SetCursorHidden(0);
+    } else if (msg == WM_EXITMENULOOP) {
+        g_mouse_in_menu = 0;
+        if (g_mouse_enabled) {
+            POINT c;
+            g_mouse_skip = 1;
+            if (GetWindowCenter(&c)) SetCursorPos(c.x, c.y);
+            SetCursorHidden(1);
+        }
     } else if (msg == WM_COMMAND && HIWORD(wp) == 0) {
         int id = (int)LOWORD(wp);
+        if (id == ID_SPEED_UP) {
+            SetSpeed(g_speed_tenths + (g_speed_tenths < 10 ? 1 : 5));
+            return 0;
+        }
+        if (id == ID_SPEED_DOWN) {
+            SetSpeed(g_speed_tenths - (g_speed_tenths <= 10 ? 1 : 5));
+            return 0;
+        }
+        if (id == ID_SPEED_RESET) {
+            SetSpeed(10);
+            return 0;
+        }
+        if (id >= ID_SPEED_PRESET && id < ID_SPEED_PRESET + SPEED_PRESET_COUNT) {
+            SetSpeed(g_speed_presets[id - ID_SPEED_PRESET]);
+            return 0;
+        }
+        if (id == ID_MOUSE_TOGGLE) {
+            SetMouseCamera(!g_mouse_enabled);
+            return 0;
+        }
+        if (id >= ID_MOUSE_SENS_BASE && id < ID_MOUSE_SENS_BASE + MOUSE_SENS_COUNT) {
+            g_mouse_sens = id - ID_MOUSE_SENS_BASE;
+            RefreshMouseMenu();
+            return 0;
+        }
         if (id >= ID_PACK_BASE && id < ID_PACK_BASE + TEXPACK_MAX) {
             TexPack_Select(id - ID_PACK_BASE);
             return 0;
@@ -234,10 +386,46 @@ static void InstallPacksMenu(void) {
     if (!InsertMenuA(bar, 2, MF_BYPOSITION | MF_POPUP | MF_STRING, (UINT_PTR)g_pack_menu, "&Packs")) {
         AppendMenuA(bar, MF_POPUP | MF_STRING, (UINT_PTR)g_pack_menu, "&Packs");
     }
+    g_mouse_menu = CreatePopupMenu();
+    if (g_mouse_menu) {
+        AppendMenuA(g_mouse_menu, MF_STRING, ID_MOUSE_TOGGLE, "&Enable (Esc to release)");
+        AppendMenuA(g_mouse_menu, MF_SEPARATOR, 0, NULL);
+        AppendMenuA(g_mouse_menu, MF_STRING, ID_MOUSE_SENS_BASE, "&Slow");
+        AppendMenuA(g_mouse_menu, MF_STRING, ID_MOUSE_SENS_BASE + 1, "&Normal");
+        AppendMenuA(g_mouse_menu, MF_STRING, ID_MOUSE_SENS_BASE + 2, "&Fast");
+        RefreshMouseMenu();
+        if (!InsertMenuA(bar, 3, MF_BYPOSITION | MF_POPUP | MF_STRING, (UINT_PTR)g_mouse_menu, "&Mouse Camera")) {
+            AppendMenuA(bar, MF_POPUP | MF_STRING, (UINT_PTR)g_mouse_menu, "&Mouse Camera");
+        }
+    }
+    g_speed_menu = CreatePopupMenu();
+    if (g_speed_menu) {
+        AppendMenuA(g_speed_menu, MF_STRING | MF_GRAYED, ID_SPEED_LABEL, "Speed");
+        AppendMenuA(g_speed_menu, MF_SEPARATOR, 0, NULL);
+        AppendMenuA(g_speed_menu, MF_STRING, ID_SPEED_UP, "&Increase (+0.5x)");
+        AppendMenuA(g_speed_menu, MF_STRING, ID_SPEED_DOWN, "&Decrease (-0.5x)");
+        AppendMenuA(g_speed_menu, MF_STRING, ID_SPEED_RESET, "&Reset (1.0x)");
+        AppendMenuA(g_speed_menu, MF_SEPARATOR, 0, NULL);
+        AppendMenuA(g_speed_menu, MF_STRING, ID_SPEED_PRESET, "0.5x");
+        AppendMenuA(g_speed_menu, MF_STRING, ID_SPEED_PRESET + 1, "1x");
+        AppendMenuA(g_speed_menu, MF_STRING, ID_SPEED_PRESET + 2, "2x");
+        AppendMenuA(g_speed_menu, MF_STRING, ID_SPEED_PRESET + 3, "3x");
+        AppendMenuA(g_speed_menu, MF_STRING, ID_SPEED_PRESET + 4, "5x");
+        AppendMenuA(g_speed_menu, MF_STRING, ID_SPEED_PRESET + 5, "10x");
+        RefreshSpeedMenu();
+        if (!InsertMenuA(bar, 4, MF_BYPOSITION | MF_POPUP | MF_STRING, (UINT_PTR)g_speed_menu, "&Speed Mode")) {
+            AppendMenuA(bar, MF_POPUP | MF_STRING, (UINT_PTR)g_speed_menu, "&Speed Mode");
+        }
+    }
     g_engine_proc = (WNDPROC)GetWindowLongA(g_engine_hwnd, GWL_WNDPROC);
     SetWindowLongA(g_engine_hwnd, GWL_WNDPROC, (LONG)(LONG_PTR)PackWndProc);
     DrawMenuBar(g_engine_hwnd);
 }
+#endif
+
+#ifndef _WIN32
+static int g_mouse_enabled = 0;
+static void PollMouseCamera(void) {}
 #endif
 
 #define ROOM_LIMIT 240.0f
@@ -253,12 +441,21 @@ static float ClampToRoom(float v) {
 void gameloop() {
 
     
-    // forward is +Z (the camera looks down +Z at yaw 0)
-    if (_iskeydown(LKEY_UP))    MovePlayer_Relative(&playerdata, 0.0f,  1.0f, 0.3f);
-    if (_iskeydown(LKEY_DOWN))  MovePlayer_Relative(&playerdata, 0.0f, -1.0f, 0.3f);
-    // TurnPlayer scales by 0.15, so 10.0f is 1.5 degrees per tick
-    if (_iskeydown(LKEY_RIGHT)) TurnPlayer(&playerdata,  10.0f, 0.0f, 85.0f, -85.0f);
-    if (_iskeydown(LKEY_LEFT))  TurnPlayer(&playerdata, -10.0f, 0.0f, 85.0f, -85.0f);
+    float move_x = 0.0f, move_z = 0.0f;
+
+    if (_iskeydown(LKEY_UP))   move_z += 1.0f;
+    if (_iskeydown(LKEY_DOWN)) move_z -= 1.0f;
+
+    if (g_mouse_enabled) {
+        if (_iskeydown(LKEY_RIGHT)) move_x += 1.0f;
+        if (_iskeydown(LKEY_LEFT))  move_x -= 1.0f;
+    } else {
+        if (_iskeydown(LKEY_RIGHT)) TurnPlayer(&playerdata,  10.0f, 0.0f, 85.0f, -85.0f);
+        if (_iskeydown(LKEY_LEFT))  TurnPlayer(&playerdata, -10.0f, 0.0f, 85.0f, -85.0f);
+    }
+
+    if (move_x != 0.0f || move_z != 0.0f) MovePlayer_Relative(&playerdata, move_x, move_z, MoveSpeed());
+
     // Q / E look up / down (it is a real 3D camera now, not 2.5D)
     if (_iskeydown(LKEY_R))     TurnPlayer(&playerdata, 0.0f,  10.0f, 85.0f, -85.0f);
     if (_iskeydown(LKEY_L))     TurnPlayer(&playerdata, 0.0f, -10.0f, 85.0f, -85.0f);
@@ -277,6 +474,7 @@ void videoloop() {
     _DrawSky(0, SKYCOLOR); // flags unused for now; fills the whole video layer
 
     void *framebuffer = _GetFrameBuffer();
+    PollMouseCamera();
     if (framebuffer) {
 
         unsigned char *base = (unsigned char *)gym.map_OffsetAddr;
@@ -330,6 +528,16 @@ static void FitWindowToFramebuffer(void) {
 
     SetWindowPos(hwnd, NULL, (GetSystemMetrics(SM_CXSCREEN) - w) / 2, (GetSystemMetrics(SM_CYSCREEN) - h) / 2,
                  w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+
+    for (int pass = 0; pass < 3; pass++) {
+        RECT client;
+        int diff;
+        if (!GetClientRect(hwnd, &client)) break;
+        diff = SCREEN_HEIGHT - (client.bottom - client.top);
+        if (diff == 0) break;
+        h += diff;
+        SetWindowPos(hwnd, NULL, 0, 0, w, h, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOMOVE);
+    }
 }
 #endif
 

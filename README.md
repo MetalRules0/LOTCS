@@ -40,6 +40,8 @@ Real 3D (free camera with yaw and pitch):
 Conventions: left-handed, +X right, +Y up, +Z forward at yaw 0. Triangles must be **clockwise seen from the visible side** (back faces are culled unless `RT_DOUBLESIDED`). `AddQuad()` / `AddBox()` in `main.c` take care of this. Texture V = 0 is the top row of the image.
 
 Controls in the demo: Up/Down = walk, Left/Right = turn, Q/E = look up/down.
+Mouse look: menu bar > **Mouse Camera** > Enable (Slow / Normal / Fast sets the sensitivity). Esc or opening any menu releases the mouse. With the mouse camera on, W/A/S/D walk and strafe normally (A/D turn the camera when it is off).
+Movement speed: menu bar > **Speed Mode** (Increase / Decrease in 0.5x steps, Reset, or a preset from 0.5x to 10x; range 0.1x to 20x).
 
 ## Texture packs
 Textures live in packs: `textures\Default\` ships with the game and every other folder under `textures\` that holds at least one `.bmp` is listed as an extra pack (the folder name is the pack name).
