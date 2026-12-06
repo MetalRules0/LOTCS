@@ -1,11 +1,14 @@
 #include "player.h" // must be in front
 #include <math.h>
+#include <stdbool.h>
 #include "power3d.h"
 #include "collide.h"
 
 
 void MovePlayer_xyz(Player *ps, LevelHeader *map) {
 
+	float decel = 0.4f;
+	float gravity = -0.49f;
 	AABB tilebox;
 	Vec3f newpos;
 	 
@@ -43,12 +46,46 @@ void MovePlayer_xyz(Player *ps, LevelHeader *map) {
     }
 
     ps->x = newpos.x;
-    ps->y = newpos.y;
+    if (!ps->is_onground) {
+		ps->y = newpos.y;
+	}
     ps->z = newpos.z;
 
-    ps->Xmot = 0.0f;
-    ps->Ymot = 0.0f;
-    ps->Zmot = 0.0f;
+	// reduce over time but dont allow them to go away from 0, especally if negitive
+	if (ps->Xmot < 0.0f ) {
+		if (ps->Xmot + decel > 0) {
+			ps->Xmot = 0;
+		} 
+		else {
+			 ps->Xmot += decel; 
+			} 
+		}
+    else if (ps->Xmot - decel < 0.0f) {
+		 
+		ps->Xmot = 0;
+
+	} else { 
+		ps->Xmot -= decel; 
+	}
+
+    if (ps->Ymot - 0.03 < gravity) { 
+		ps->Ymot = gravity; 
+	} else { 
+		ps->Ymot -= 0.03; 
+	}
+
+    if (ps->Zmot < 0.0f ) {
+		if (ps->Zmot + decel > 0) {
+			ps->Zmot = 0;
+		} else { 
+			ps->Zmot += decel; 
+		} 
+	} else if (ps->Zmot - decel < 0.0f) { 
+		ps->Zmot = 0; 
+	} else { 
+		ps->Zmot -= decel; 
+	}
+
 }
 //done
 void TurnPlayer(Player *ps, float xamount, float yamount, float maxpitch, float minpitch) {
@@ -75,8 +112,8 @@ void MovePlayer_Relative(Player *ps, float x, float z, float speed) {
 
     x *= k;
     z *= k;
-    ps->Xmot += (float)(x * c + z * s);
-    ps->Zmot += (float)(z * c - x * s);
+    ps->Xmot = (float)(x * c + z * s);
+    ps->Zmot = (float)(z * c - x * s);
 }
 
 AABB Get_AABB_Player(Player *source) {

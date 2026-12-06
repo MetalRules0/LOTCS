@@ -3,6 +3,7 @@
 
 #include <stdint.h>
 #include <stdlib.h>
+#include <stdbool.h>
 #include "power3d.h"
 #include "collide.h"
 
@@ -22,6 +23,7 @@ typedef struct {
 	AABB bb;
 	float width;
 	float height;
+	bool is_onground;
 	int misc;
 
 } Player;
@@ -31,5 +33,7 @@ void MovePlayer_xyz(Player *ps, LevelHeader *map);
 void TurnPlayer(Player *ps, float xamount, float yamount, float maxpitch, float minpitch);
 
 void MovePlayer_Relative(Player *ps, float x, float z, float speed);
+
+AABB Get_AABB_Player(Player *source);
 
 #endif

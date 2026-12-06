@@ -75,8 +75,16 @@ Vec3f getAABBClip(AABB *a, AABB *b) {
       return v;
       
 }
+/*
+void Get_AABB_Clip_Collide(AABB *a, AABB *b, Vec3f *in) {
 
-float AABB_clipXCollide(const AABB* a, const AABB* b, double x) {
+	in->x = AABB_clipXCollide(a, b, in->x);
+	in->y = AABB_clipYCollide(a, b, in->y);
+	in->z = AABB_clipZCollide(a, b, in->z);
+            
+}
+*/
+float AABB_clipXCollide(const AABB* a, const AABB* b, float x) {
     if (b->y1 <= a->y0 || b->y0 >= a->y1) return x;
     if (b->z1 <= a->z0 || b->z0 >= a->z1) return x;
 
@@ -91,7 +99,7 @@ float AABB_clipXCollide(const AABB* a, const AABB* b, double x) {
     return x;
 }
 
-float AABB_clipYCollide(const AABB* a, const AABB* b, double y) {
+float AABB_clipYCollide(const AABB* a, const AABB* b, float y) {
     if (b->x1 <= a->x0 || b->x0 >= a->x1) return y;
     if (b->z1 <= a->z0 || b->z0 >= a->z1) return y;
 
@@ -107,7 +115,7 @@ float AABB_clipYCollide(const AABB* a, const AABB* b, double y) {
 }
 
 
-float AABB_clipZCollide(const AABB* a, const AABB* b, double z) {
+float AABB_clipZCollide(const AABB* a, const AABB* b, float z) {
     if (b->y1 <= a->y0 || b->y0 >= a->y1) return z;
     if (b->x1 <= a->x0 || b->x0 >= a->x1) return z;
 
@@ -121,6 +129,5 @@ float AABB_clipZCollide(const AABB* a, const AABB* b, double z) {
     }
     return z;
 }
-
 
 

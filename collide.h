@@ -40,4 +40,9 @@ void RegisterCollisionTile(AABB *newtile, CollisionTile *oldtile);
 
 Vec3f getAABBClip(AABB *a, AABB *b);
 
+float AABB_clipXCollide(const AABB* a, const AABB* b, float x);
+float AABB_clipYCollide(const AABB* a, const AABB* b, float y);
+float AABB_clipZCollide(const AABB* a, const AABB* b, float x);
+
+
 #endif
