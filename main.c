@@ -443,12 +443,12 @@ void gameloop() {
     
     float move_x = 0.0f, move_z = 0.0f;
 
-    if (_iskeydown(LKEY_UP))   move_z += 1.0f;
-    if (_iskeydown(LKEY_DOWN)) move_z -= 1.0f;
+    if (_iskeydown(LKEY_UP))   move_z += 0.5f;
+    if (_iskeydown(LKEY_DOWN)) move_z -= 0.5f;
 
     if (g_mouse_enabled) {
-        if (_iskeydown(LKEY_RIGHT)) move_x += 1.0f;
-        if (_iskeydown(LKEY_LEFT))  move_x -= 1.0f;
+        if (_iskeydown(LKEY_RIGHT)) move_x += 0.5f;
+        if (_iskeydown(LKEY_LEFT))  move_x -= 0.5f;
     } else {
         if (_iskeydown(LKEY_RIGHT)) TurnPlayer(&playerdata,  10.0f, 0.0f, 85.0f, -85.0f);
         if (_iskeydown(LKEY_LEFT))  TurnPlayer(&playerdata, -10.0f, 0.0f, 85.0f, -85.0f);
@@ -491,7 +491,7 @@ void videoloop() {
     // text API test: drawn last so it ends up on top of the scene
 	if (debug_toggle == TRUE) {
 		int ms = _GetFrameRate();
-		_Print_string(4, 4, "LEGACY OF THE CHAOS SOUL c0.09_05", 0xFFFFFFFF);
+		_Print_string(4, 4, "LEGACY OF THE CHAOS SOUL c0.09_07", 0xFFFFFFFF);
 		_Print_string(4, 14, "FPS:\nX:\nY:\nZ:", 0xFFFFFF00);
 		_Print_string(4, 46, "PACK:", 0xFFFFFF00);
 		_Print_string(4 + 6 * TEXT_CELL_W, 46, TexPack_Label(TexPack_Current()), 0xFFFFFF00);
@@ -567,21 +567,21 @@ int main() {
     int tex_ceiling = TexPack_Register("gym_top.bmp",   0xFF021845);
 
 
-    // --- the room: floor at y = 26, walls up to y = 64, x/z from -256 to 256 ---
-        const float x0 = -256.0f, x1 = 256.0f, z0 = -256.0f, z1 = 256.0f, yf = 26.0f, yt = 64.0f;
+    // --- the room: floor at y = 26, walls up to y = 42, x/z from -16 to 16 ---
+        const float x0 = -16.0f, x1 = 16.0f, z0 = -16.0f, z1 = 16.0f, yf = 26.0f, yt = 42.0f;
         // floor (seen from above, +Z up the screen) - tiled 16 times
         AddQuad(&gym, V3(x0, yf, z0), V3(x0, yf, z1), V3(x1, yf, z1), V3(x1, yf, z0), tex_tile8, GRASSCOLOR, 24, 24, RT_VISIBLE);
         // ceiling (the top of the gym)
-        AddQuad(&gym, V3(x0, yt, z0), V3(x0, yt, z1), V3(x1, yt, z1), V3(x1, yt, z0), tex_ceiling, GRASSCOLOR, 32, 32, RT_VISIBLE | RT_DOUBLESIDED);
+        AddQuad(&gym, V3(x0, yt, z0), V3(x0, yt, z1), V3(x1, yt, z1), V3(x1, yt, z0), tex_ceiling, GRASSCOLOR, 6, 6, RT_VISIBLE | RT_DOUBLESIDED);
         // walls, seen from INSIDE the room
-        AddQuad(&gym, V3(x0, yf, z1), V3(x0, yt, z1), V3(x1, yt, z1), V3(x1, yf, z1), tex_brick24, WALLCOLOR, 64, 8, RT_VISIBLE); // +Z
-        AddQuad(&gym, V3(x1, yf, z0), V3(x1, yt, z0), V3(x0, yt, z0), V3(x0, yf, z0), tex_brick24, WALLCOLOR, 64, 8, RT_VISIBLE); // -Z
-        AddQuad(&gym, V3(x1, yf, z1), V3(x1, yt, z1), V3(x1, yt, z0), V3(x1, yf, z0), tex_brick24, WALLCOLOR, 64, 8, RT_VISIBLE); // +X
-        AddQuad(&gym, V3(x0, yf, z0), V3(x0, yt, z0), V3(x0, yt, z1), V3(x0, yf, z1), tex_brick24, WALLCOLOR, 64, 8, RT_VISIBLE);// -X
+        AddQuad(&gym, V3(x0, yf, z1), V3(x0, yt, z1), V3(x1, yt, z1), V3(x1, yf, z1), tex_brick24, WALLCOLOR, 32, 20, RT_VISIBLE); // +Z
+        AddQuad(&gym, V3(x1, yf, z0), V3(x1, yt, z0), V3(x0, yt, z0), V3(x0, yf, z0), tex_brick24, WALLCOLOR, 32, 20, RT_VISIBLE); // -Z
+        AddQuad(&gym, V3(x1, yf, z1), V3(x1, yt, z1), V3(x1, yt, z0), V3(x1, yf, z0), tex_brick24, WALLCOLOR, 32, 20, RT_VISIBLE); // +X
+        AddQuad(&gym, V3(x0, yf, z0), V3(x0, yt, z0), V3(x0, yt, z1), V3(x0, yf, z1), tex_brick24, WALLCOLOR, 32, 20, RT_VISIBLE);// -X
     
 
-    // --- the cube: 16 units wide, standing on the floor in front of the player ---
-    AddBox(&gym, -8.0f, 26.0f, 40.0f, 8.0f, 42.0f, 56.0f, tex_brick24, tex_crate16, tex_tile8);
+    // --- the cube: 2 units wide, standing on the floor in front of the player ---
+    AddBox(&gym, -1.0f, 26.0f, 5.0f, 1.0f, 28.0f, 7.0f, tex_crate16, tex_crate16, tex_tile8);
 
     boundary.xpos = 0;
     boundary.zpos = 0;
