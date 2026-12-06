@@ -112,6 +112,14 @@ typedef struct {
 	tex2_t uvc;
 	uint32_t color;    // 0xFFRRGGBB, used when texture == RT_NO_TEXTURE
 	int32_t texture;   // id from Render_LoadTexture(), or RT_NO_TEXTURE
+	uint32_t type;	   // contains info about the type
+	uint32_t sound;    // sound that plays when someone walks on it
+	uint64_t padding; 
+	uint64_t padding_2;
+	uint64_t misc;
+	int64_t misc_signed;
+	Vec4f unused;      // must be 128 bytes
+	
 
 } RenderTile;
 
