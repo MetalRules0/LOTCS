@@ -1,26 +1,24 @@
 #include "collide.h" // swapped them
 
 void RegisterCollisionTile(AABB *newtile, CollisionTile *oldtile) {
-	
-	//float i;
-	//float j;
-	//float k;
-	//float x;
-	//float y;
-		
-	// floor collision	
- 	if ((oldtile->flags & 0x0007) == 1)  {
- 		
- 		newtile->y0 = oldtile->ypos;
+
+	newtile->x0 = 0.0f;
+	newtile->y0 = 0.0f;
+	newtile->z0 = 0.0f;
+	newtile->x1 = 0.0f;
+	newtile->y1 = 0.0f;
+	newtile->z1 = 0.0f;
+
+	// floor collision
+	if ((oldtile->flags & 0x0007) == 1)  {
+		newtile->y0 = oldtile->ypos;
 		newtile->y1 = oldtile->ypos;
 		newtile->x0 = oldtile->xpos - (oldtile->xsize / 2);
 		newtile->x1 = oldtile->xpos + (oldtile->xsize / 2);
 		newtile->z0 = oldtile->zpos - (oldtile->zsize / 2);
-		newtile->z1 = oldtile->zpos + (oldtile->zsize / 2);		
- 		return; 
- 		
+		newtile->z1 = oldtile->zpos + (oldtile->zsize / 2);
+		return;
 	} else if ((oldtile->flags & 0x0007) == 2) {
-		
 		newtile->x0 = oldtile->xpos;
 		newtile->x1 = oldtile->xpos;
 		newtile->y0 = oldtile->ypos - (oldtile->xsize / 2);
@@ -28,10 +26,7 @@ void RegisterCollisionTile(AABB *newtile, CollisionTile *oldtile) {
 		newtile->z0 = oldtile->zpos - (oldtile->zsize / 2);
 		newtile->z1 = oldtile->zpos + (oldtile->zsize / 2);
 		return;
-		
-		
 	} else if ((oldtile->flags & 0x0007) == 3) {
-		
 		newtile->z0 = oldtile->zpos;
 		newtile->z1 = oldtile->zpos;
 		newtile->y0 = oldtile->ypos - (oldtile->xsize / 2);
@@ -39,15 +34,7 @@ void RegisterCollisionTile(AABB *newtile, CollisionTile *oldtile) {
 		newtile->x0 = oldtile->xpos - (oldtile->zsize / 2);
 		newtile->x1 = oldtile->xpos + (oldtile->zsize / 2);
 		return;
-		
-	} else {
-		
-		return;
-		
 	}
-	
-	return;
-	
 }
   
 Vec3f getAABBClip(AABB *a, AABB *b) {
@@ -100,14 +87,16 @@ float AABB_clipXCollide(const AABB* a, const AABB* b, float x) {
 }
 
 float AABB_clipYCollide(const AABB* a, const AABB* b, float y) {
+    /* Small tolerance prevents float32 rounding from sinking feet below zero-thickness floors. */
+    const float eps = 1e-4f;
     if (b->x1 <= a->x0 || b->x0 >= a->x1) return y;
     if (b->z1 <= a->z0 || b->z0 >= a->z1) return y;
 
-    if (y > 0.0 && b->y1 <= a->y0) {
+    if (y > 0.0f && b->y1 <= a->y0 + eps) {
         float d = a->y0 - b->y1;
         return (d < y) ? d : y;
     }
-    if (y < 0.0 && b->y0 >= a->y1) {
+    if (y < 0.0f && b->y0 >= a->y1 - eps) {
         float d = a->y1 - b->y0;
         return (d > y) ? d : y;
     }

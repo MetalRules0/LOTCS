@@ -8,7 +8,7 @@ LotCS is a 3D turn-based RPG for Windows 95 or above, similar to the Paper Mario
 The game is made to run on vintage hardware, leveraging the custom Power3D Engine.
 > ###### Note: See [/P3D/](./P3D) for Power3D source code and [API reference](./P3D/README.md).
 ## Compilation:
-> ###### Note: Linux is required to build LOTCS.
+> ###### Note: On Linux, run `build.sh`; on Windows, run `build.bat` (requires 32-bit MinGW-w64 `i686-w64-mingw32-gcc` and the MASM32 SDK).
 1: Install these programs with your package manager:
 - WINE
 - GCC
@@ -55,6 +55,11 @@ See [`textures/README.txt`](./textures/README.txt). RLE-compressed BMPs are not 
 `texpack.c/.h` does the scanning and swapping (Win32 `FindFirstFileA` only, so it runs on Windows 95 and up).
 
 > ###### License: This code is licensed under GNU GPL v3. Read [LICENSE](./LICENSE) for more details.
+
+## Versioning:
+> **IMPORTANT!** Make sure you update the version string in `videoloop()` (`main.c`) where it displays the name of the game:
+> - If you are making a small change, increase the `edit` number by 1 (if it is very tiny, append a letter, e.g. `edit_3a`).
+> - If it is a larger change or update, add 1 to the `_` number (e.g. `_01` -> `_02`).
 
 ## Weekly To Do:
 - Verify collision is working and the player cannot clip through collision tiles

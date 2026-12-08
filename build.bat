@@ -8,20 +8,42 @@ rem  Needs: MinGW-w64 i686 toolchain (i686-w64-mingw32-gcc ...) and the MASM32 S
 rem ===========================================================================
 
 rem ---- SET THESE TWO PATHS (or set them as environment variables beforehand) ----
-rem  MINGW  = folder that contains i686-w64-mingw32-gcc.exe, ...-dlltool.exe, ...-windres.exe, ...-strip.exe
-rem           Leave it empty ("set MINGW=") if those tools are already on your PATH.
+rem  MINGW  = folder that contains i686-w64-mingw32-gcc.exe (or gcc.exe for 32-bit MinGW).
+rem           Leave it empty ("set MINGW=") to auto-detect from PATH or common install folders.
 rem  MASM32 = MASM32 SDK root (the folder with bin\ml.exe, bin\link.exe, bin\rc.exe)
-if not defined MINGW  set "MINGW=C:\mingw32\bin"
+if not defined MINGW (
+    where i686-w64-mingw32-gcc >nul 2>&1
+    if errorlevel 1 (
+        if exist "C:\mingw32\bin" (
+            set "MINGW=C:\mingw32\bin"
+        ) else if exist "C:\msys64\mingw32\bin" (
+            set "MINGW=C:\msys64\mingw32\bin"
+        )
+    )
+)
 if not defined MASM32 set "MASM32=C:\masm32"
 rem ------------------------------------------------------------------------------
 
 set "PREFIX=i686-w64-mingw32-"
-if defined MINGW (set "TOOLS=%MINGW%\%PREFIX%") else (set "TOOLS=%PREFIX%")
+if defined MINGW (
+    if exist "%MINGW%\%PREFIX%gcc.exe" (
+        set "TOOLS=%MINGW%\%PREFIX%"
+    ) else (
+        set "TOOLS=%MINGW%\"
+    )
+) else (
+    where %PREFIX%gcc >nul 2>&1
+    if not errorlevel 1 (
+        set "TOOLS=%PREFIX%"
+    ) else (
+        set "TOOLS="
+    )
+)
 
 set "CC=%TOOLS%gcc"
-set "DLLTOOL=dlltool"
-set "WINDRES=windres"
-set "STRIP=strip"
+call :resolve_tool DLLTOOL dlltool
+call :resolve_tool WINDRES windres
+call :resolve_tool STRIP strip
 
 rem ---- sanity checks ----
 "%CC%" --version >nul 2>&1
@@ -88,7 +110,7 @@ echo [3/4] Compiling LOTCS...
 set "CFLAGS=-std=c99 -march=i586 -ffunction-sections -fdata-sections -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-ident -fomit-frame-pointer -Wall -Wextra -Wpedantic"
 set "OBJS="
 
-for %%S in (main camera player collide polygon vmath matrix texture render triangle) do call :compile %%S
+for %%S in (main camera player collide polygon vmath matrix texture render triangle texpack) do call :compile %%S
 if errorlevel 1 exit /b 1
 
 "%CC%" %OBJS% icon.o P3D\power3d.a -Wl,--subsystem,windows:4.0 -Wl,--gc-sections -o bin\LOTCS.EXE
@@ -123,4 +145,22 @@ if errorlevel 1 (
     exit /b 1
 )
 set "OBJS=%OBJS% %1.o"
+exit /b 0
+
+rem ---- resolve a binutils tool (%TOOLS%name, %MINGW%\name, or PATH name) ----
+:resolve_tool
+if exist "%TOOLS%%2.exe" (
+    set "%1=%TOOLS%%2"
+    exit /b 0
+)
+if defined MINGW if exist "%MINGW%\%2.exe" (
+    set "%1=%MINGW%\%2"
+    exit /b 0
+)
+where %TOOLS%%2 >nul 2>&1
+if not errorlevel 1 (
+    set "%1=%TOOLS%%2"
+    exit /b 0
+)
+set "%1=%2"
 exit /b 0
