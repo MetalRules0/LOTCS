@@ -63,5 +63,5 @@ See [`textures/README.txt`](./textures/README.txt). RLE-compressed BMPs are not 
 > - If it is a larger change or update, add 1 to the `_` number (e.g. `_01` -> `_02`).
 
 ## Weekly To Do:
-- Verify collision is working and the player cannot clip through collision tiles
-- Make sure gravity is working properly and the player accelerates to 9.8 M/S when falling and does not exceed that or fall through the floor
+- ~~Verify collision is working~~ and the player cannot clip through collision tiles (im not sure if the player cant clip through)
+- ~~Make sure gravity is working properly and the player accelerates to 9.8 M/S when falling and does not exceed that or fall through the floor~~(done!)
