@@ -297,6 +297,20 @@ static void PollMouseCamera(void) {
 static HMENU g_speed_menu = NULL;
 static const int g_speed_presets[SPEED_PRESET_COUNT] = { 5, 10, 20, 30, 50, 100 };
 
+#define ID_GOD_TOGGLE 3400
+static HMENU g_god_menu = NULL;
+
+static void RefreshGodMenu(void) {
+    if (!g_god_menu) return;
+    CheckMenuItem(g_god_menu, ID_GOD_TOGGLE,
+                  MF_BYCOMMAND | (playerdata.god_mode ? MF_CHECKED : MF_UNCHECKED));
+}
+
+static int IsKeyDownFocused(int vk) {
+    return g_engine_hwnd && GetForegroundWindow() == g_engine_hwnd &&
+           (GetAsyncKeyState(vk) & 0x8000) != 0;
+}
+
 static void RefreshSpeedMenu(void) {
     char text[32];
     int i;
@@ -324,6 +338,8 @@ static LRESULT CALLBACK PackWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         RefreshMouseMenu();
     } else if (msg == WM_INITMENUPOPUP && (HMENU)wp == g_speed_menu) {
         RefreshSpeedMenu();
+    } else if (msg == WM_INITMENUPOPUP && (HMENU)wp == g_god_menu) {
+        RefreshGodMenu();
     } else if (msg == WM_ENTERMENULOOP) {
         g_mouse_in_menu = 1;
         if (g_mouse_enabled) SetCursorHidden(0);
@@ -347,6 +363,12 @@ static LRESULT CALLBACK PackWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
         if (id == ID_SPEED_RESET) {
             SetSpeed(10);
+            return 0;
+        }
+        if (id == ID_GOD_TOGGLE) {
+            playerdata.god_mode = !playerdata.god_mode;
+            if (playerdata.god_mode) playerdata.Ymot = 0.0f;
+            RefreshGodMenu();
             return 0;
         }
         if (id >= ID_SPEED_PRESET && id < ID_SPEED_PRESET + SPEED_PRESET_COUNT) {
@@ -417,6 +439,14 @@ static void InstallPacksMenu(void) {
             AppendMenuA(bar, MF_POPUP | MF_STRING, (UINT_PTR)g_speed_menu, "&Speed Mode");
         }
     }
+    g_god_menu = CreatePopupMenu();
+    if (g_god_menu) {
+        AppendMenuA(g_god_menu, MF_STRING, ID_GOD_TOGGLE, "&Enable (I = Up, K = Down)");
+        RefreshGodMenu();
+        if (!InsertMenuA(bar, 5, MF_BYPOSITION | MF_POPUP | MF_STRING, (UINT_PTR)g_god_menu, "&God Mode")) {
+            AppendMenuA(bar, MF_POPUP | MF_STRING, (UINT_PTR)g_god_menu, "&God Mode");
+        }
+    }
     g_engine_proc = (WNDPROC)GetWindowLongA(g_engine_hwnd, GWL_WNDPROC);
     SetWindowLongA(g_engine_hwnd, GWL_WNDPROC, (LONG)(LONG_PTR)PackWndProc);
     DrawMenuBar(g_engine_hwnd);
@@ -426,6 +456,7 @@ static void InstallPacksMenu(void) {
 #ifndef _WIN32
 static int g_mouse_enabled = 0;
 static void PollMouseCamera(void) {}
+static int IsKeyDownFocused(int vk) { (void)vk; return 0; }
 #endif
 
 #define ROOM_LIMIT 240.0f
@@ -460,6 +491,13 @@ void gameloop() {
     if (_iskeydown(LKEY_R))     TurnPlayer(&playerdata, 0.0f,  10.0f, 85.0f, -85.0f);
     if (_iskeydown(LKEY_L))     TurnPlayer(&playerdata, 0.0f, -10.0f, 85.0f, -85.0f);
 
+    if (playerdata.god_mode) {
+        float move_y = 0.0f;
+        if (IsKeyDownFocused('I')) move_y += MoveSpeed();
+        if (IsKeyDownFocused('K')) move_y -= MoveSpeed();
+        playerdata.Ymot = move_y;
+    }
+
     MovePlayer_xyz(&playerdata, &gym);
     playerdata.x = ClampToRoom(playerdata.x);
     playerdata.z = ClampToRoom(playerdata.z);
@@ -491,7 +529,7 @@ void videoloop() {
     // text API test: drawn last so it ends up on top of the scene
 	if (debug_toggle == TRUE) {
 		int ms = _GetFrameRate();
-		_Print_string(4, 4, "LEGACY OF THE CHAOS SOUL c0.09_08", 0xFFFFFFFF);
+		_Print_string(4, 4, "LEGACY OF THE CHAOS SOUL c0.09_09", 0xFFFFFFFF);
 		_Print_string(4, 14, "FPS:\nX:\nY:\nZ:", 0xFFFFFF00);
 		_Print_string(4, 46, "PACK:", 0xFFFFFF00);
 		_Print_string(4 + 6 * TEXT_CELL_W, 46, TexPack_Label(TexPack_Current()), 0xFFFFFF00);
@@ -549,11 +587,11 @@ int main() {
     viewdata.vfov = 80;
     
     playerdata.x = 0;
-    playerdata.y = 32;
+    playerdata.y = 27.6f;
     playerdata.z = 0;
-    playerdata.width = 8.0f;
-    playerdata.height = 8.0f;
-    playerdata.eye_height = 6.0f;
+    playerdata.width = 0.8f;
+    playerdata.height = 1.8f;
+    playerdata.eye_height = 1.6f;
 
     CollisionTile boundary = {0};
 

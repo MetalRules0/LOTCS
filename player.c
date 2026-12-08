@@ -24,10 +24,12 @@ void MovePlayer_xyz(Player *ps, LevelHeader *map) {
 	ps->PrevY = ps->y;
 	ps->PrevZ = ps->z;
 
-	if (ps->Ymot - gravity_accel < max_fall_speed) {
-		ps->Ymot = max_fall_speed;
-	} else {
-		ps->Ymot -= gravity_accel;
+	if (!ps->god_mode) {
+		if (ps->Ymot - gravity_accel < max_fall_speed) {
+			ps->Ymot = max_fall_speed;
+		} else {
+			ps->Ymot -= gravity_accel;
+		}
 	}
 
 	pbb = Get_AABB_Player(ps);
@@ -68,7 +70,7 @@ void MovePlayer_xyz(Player *ps, LevelHeader *map) {
 	ps->bb = Get_AABB_Player(ps);
 
 	ps->is_onground = (wanted_dy < 0.0f && dy > wanted_dy);
-	if (ps->is_onground || (wanted_dy > 0.0f && dy < wanted_dy)) {
+	if (ps->god_mode || ps->is_onground || (wanted_dy > 0.0f && dy < wanted_dy)) {
 		ps->Ymot = 0.0f;
 	}
 

@@ -42,6 +42,7 @@ Conventions: left-handed, +X right, +Y up, +Z forward at yaw 0. Triangles must b
 Controls in the demo: Up/Down = walk, Left/Right = turn, Q/E = look up/down.
 Mouse look: menu bar > **Mouse Camera** > Enable (Slow / Normal / Fast sets the sensitivity). Esc or opening any menu releases the mouse. With the mouse camera on, W/A/S/D walk and strafe normally (A/D turn the camera when it is off).
 Movement speed: menu bar > **Speed Mode** (Increase / Decrease in 0.5x steps, Reset, or a preset from 0.5x to 10x; range 0.1x to 20x).
+God mode: menu bar > **God Mode** > Enable (`I` = fly up, `K` = fly down; disables gravity while enabled).
 
 ## Texture packs
 Textures live in packs: `textures\Default\` ships with the game and every other folder under `textures\` that holds at least one `.bmp` is listed as an extra pack (the folder name is the pack name).

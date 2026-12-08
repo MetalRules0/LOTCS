@@ -25,6 +25,7 @@ typedef struct {
 	float height;
 	float eye_height;
 	bool is_onground;
+	bool god_mode;
 	int misc;
 
 } Player;
