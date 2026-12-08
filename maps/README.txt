@@ -26,4 +26,7 @@ cube and (optionally) acts as collision. This is the same geometry the built-in
 gym uses, so maps can be as simple as a floor slab or as complex as a small
 arena.
 
+Textures are tiled every 2 world units (world-aligned), so a large floor or
+wall repeats its texture instead of stretching one image across the whole face.
+
 Maps are NOT added to this file automatically; save them from the map maker.

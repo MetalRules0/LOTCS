@@ -2,6 +2,7 @@
 """Legacy of the Chaos Soul - map maker.
 
 Run:      python3 "map maker/map_maker.py"
+          or use the prebuilt "LOTCS Map Maker.exe" / "lotcs-map-maker".
 Then:     edit maps in your browser, press Save.
           Files go to <repo>/maps/*.lotcsmap (and are mirrored to bin/maps if it exists).
 
@@ -21,11 +22,32 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(HERE)
+# Frozen (PyInstaller) builds keep editor.html inside the executable, but maps
+# must live next to the executable, not in the temporary extraction folder.
+FROZEN = bool(getattr(sys, "frozen", False))
+if FROZEN:
+    BUNDLE_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(sys.executable)))
+    EXE_DIR = os.path.dirname(os.path.abspath(sys.executable))
+
+    def _project_dir(path):
+        return (os.path.isdir(os.path.join(path, "maps")) or
+                os.path.isdir(os.path.join(path, "bin")))
+
+    # The exe normally sits in "map maker", one level below the repo root.
+    # If it was copied next to the game / maps folder, use that folder instead.
+    if _project_dir(EXE_DIR):
+        ROOT = EXE_DIR
+    elif _project_dir(os.path.dirname(EXE_DIR)):
+        ROOT = os.path.dirname(EXE_DIR)
+    else:
+        ROOT = EXE_DIR
+else:
+    BUNDLE_DIR = os.path.dirname(os.path.abspath(__file__))
+    ROOT = os.path.dirname(BUNDLE_DIR)
+
 MAPS_DIR = os.path.join(ROOT, "maps")
 BUILD_MAPS_DIR = os.path.join(ROOT, "bin", "maps")
-EDITOR_HTML = os.path.join(HERE, "editor.html")
+EDITOR_HTML = os.path.join(BUNDLE_DIR, "editor.html")
 
 MAGIC = b"LOTM"
 VERSION = 1

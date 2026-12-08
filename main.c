@@ -721,7 +721,7 @@ void videoloop() {
     // text API test: drawn last so it ends up on top of the scene
 	if (debug_toggle == TRUE) {
 		int ms = _GetFrameRate();
-		_Print_string(4, 4, "LEGACY OF THE CHAOS SOUL c0.09_12", 0xFFFFFFFF);
+		_Print_string(4, 4, "LEGACY OF THE CHAOS SOUL c0.09_12 edit_1", 0xFFFFFFFF);
 		_Print_string(4, 14, "FPS:\nX:\nY:\nZ:", 0xFFFFFF00);
 		_Print_string(4, 46, "PACK:", 0xFFFFFF00);
 		_Print_string(4 + 6 * TEXT_CELL_W, 46, TexPack_Label(TexPack_Current()), 0xFFFFFF00);

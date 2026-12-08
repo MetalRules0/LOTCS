@@ -189,9 +189,17 @@ static Vec3f V3(float x, float y, float z) {
 	return v;
 }
 
-// Same geometry as AddQuad() in main.c: p0..p3 clockwise from the visible side.
+// One texture repeat every MAP_TEXTURE_UNITS world units, so large floors and
+// walls tile instead of stretching a single image across the whole face.
+// Offsets come from the box's world coordinates, so the pattern stays lined up
+// across adjacent boxes (a wall split into pieces does not restart the texture).
+#define MAP_TEXTURE_UNITS 2.0f
+
+// Same geometry as AddQuad() in main.c: p0..p3 clockwise from the visible side,
+// with p0 = bottom-left and p1 = top-left. u/v are in texture repeats.
 static void emit_quad(LevelHeader *m, Vec3f p0, Vec3f p1, Vec3f p2, Vec3f p3,
-                      int texture, uint32_t color, float ru, float rv) {
+                      int texture, uint32_t color,
+                      float u0, float v0, float u1, float v1) {
 	RenderTile *dst = (RenderTile *)((unsigned char *)m->map_OffsetAddr + m->RenderOffset);
 	RenderTile t;
 
@@ -200,14 +208,14 @@ static void emit_quad(LevelHeader *m, Vec3f p0, Vec3f p1, Vec3f p2, Vec3f p3,
 	t.texture = texture;
 	t.color = color;
 
-	t.a = p0; t.uva.u = 0.0f; t.uva.v = rv;
-	t.b = p1; t.uvb.u = 0.0f; t.uvb.v = 0.0f;
-	t.c = p2; t.uvc.u = ru;   t.uvc.v = 0.0f;
+	t.a = p0; t.uva.u = u0; t.uva.v = v0; // bottom-left
+	t.b = p1; t.uvb.u = u0; t.uvb.v = v1; // top-left
+	t.c = p2; t.uvc.u = u1; t.uvc.v = v1; // top-right
 	dst[m->RenderSize++] = t;
 
-	t.a = p0; t.uva.u = 0.0f; t.uva.v = rv;
-	t.b = p2; t.uvb.u = ru;   t.uvb.v = 0.0f;
-	t.c = p3; t.uvc.u = ru;   t.uvc.v = rv;
+	t.a = p0; t.uva.u = u0; t.uva.v = v0;
+	t.b = p2; t.uvb.u = u1; t.uvb.v = v1;
+	t.c = p3; t.uvc.u = u1; t.uvc.v = v0;
 	dst[m->RenderSize++] = t;
 }
 
@@ -217,20 +225,23 @@ static void emit_box(LevelHeader *m, const MapBox *b) {
 	const int tz = b->tex_z;
 	const int ty = b->tex_top;
 	const uint32_t col = b->color;
+	const float s = 1.0f / MAP_TEXTURE_UNITS;
+	const float v0 = b->y0 * s; // bottom edge of side faces
+	const float v1 = b->y1 * s; // top edge of side faces
 
-	// -Z face
-	emit_quad(m, V3(b->x0, b->y0, b->z0), V3(b->x0, b->y1, b->z0), V3(b->x1, b->y1, b->z0), V3(b->x1, b->y0, b->z0), tz, col, 1.0f, 1.0f);
-	// +Z face
-	emit_quad(m, V3(b->x1, b->y0, b->z1), V3(b->x1, b->y1, b->z1), V3(b->x0, b->y1, b->z1), V3(b->x0, b->y0, b->z1), tz, col, 1.0f, 1.0f);
-	// +X face
-	emit_quad(m, V3(b->x1, b->y0, b->z0), V3(b->x1, b->y1, b->z0), V3(b->x1, b->y1, b->z1), V3(b->x1, b->y0, b->z1), tx, col, 1.0f, 1.0f);
-	// -X face
-	emit_quad(m, V3(b->x0, b->y0, b->z1), V3(b->x0, b->y1, b->z1), V3(b->x0, b->y1, b->z0), V3(b->x0, b->y0, b->z0), tx, col, 1.0f, 1.0f);
-	// +Y face (top)
-	emit_quad(m, V3(b->x0, b->y1, b->z0), V3(b->x0, b->y1, b->z1), V3(b->x1, b->y1, b->z1), V3(b->x1, b->y1, b->z0), ty, col, 1.0f, 1.0f);
-	// -Y face (bottom)
+	// -Z face: u runs +X
+	emit_quad(m, V3(b->x0, b->y0, b->z0), V3(b->x0, b->y1, b->z0), V3(b->x1, b->y1, b->z0), V3(b->x1, b->y0, b->z0), tz, col, b->x0 * s, v0, b->x1 * s, v1);
+	// +Z face: u runs -X (the face is seen from the other side)
+	emit_quad(m, V3(b->x1, b->y0, b->z1), V3(b->x1, b->y1, b->z1), V3(b->x0, b->y1, b->z1), V3(b->x0, b->y0, b->z1), tz, col, -b->x1 * s, v0, -b->x0 * s, v1);
+	// +X face: u runs +Z
+	emit_quad(m, V3(b->x1, b->y0, b->z0), V3(b->x1, b->y1, b->z0), V3(b->x1, b->y1, b->z1), V3(b->x1, b->y0, b->z1), tx, col, b->z0 * s, v0, b->z1 * s, v1);
+	// -X face: u runs -Z
+	emit_quad(m, V3(b->x0, b->y0, b->z1), V3(b->x0, b->y1, b->z1), V3(b->x0, b->y1, b->z0), V3(b->x0, b->y0, b->z0), tx, col, -b->z1 * s, v0, -b->z0 * s, v1);
+	// +Y face (top): u runs +X, v runs -Z (so the texture is upright from above)
+	emit_quad(m, V3(b->x0, b->y1, b->z0), V3(b->x0, b->y1, b->z1), V3(b->x1, b->y1, b->z1), V3(b->x1, b->y1, b->z0), ty, col, b->x0 * s, -b->z0 * s, b->x1 * s, -b->z1 * s);
+	// -Y face (bottom): u runs +X, v runs +Z
 	if (b->flags & MAP_BOX_BOTTOM) {
-		emit_quad(m, V3(b->x0, b->y0, b->z1), V3(b->x0, b->y0, b->z0), V3(b->x1, b->y0, b->z0), V3(b->x1, b->y0, b->z1), ty, col, 1.0f, 1.0f);
+		emit_quad(m, V3(b->x0, b->y0, b->z1), V3(b->x0, b->y0, b->z0), V3(b->x1, b->y0, b->z0), V3(b->x1, b->y0, b->z1), ty, col, b->x0 * s, b->z1 * s, b->x1 * s, b->z0 * s);
 	}
 }
 
