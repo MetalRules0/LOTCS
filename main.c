@@ -326,6 +326,45 @@ static const int g_speed_presets[SPEED_PRESET_COUNT] = { 5, 10, 20, 30, 50, 100 
 #define ID_GOD_TOGGLE 3400
 static HMENU g_god_menu = NULL;
 
+#define EYE_MIN_TENTHS 5
+#define EYE_MAX_TENTHS 100
+#define ID_EYE_LABEL   3410
+#define ID_EYE_UP      3411
+#define ID_EYE_DOWN    3412
+#define ID_EYE_RESET   3413
+#define ID_EYE_PRESET  3420
+#define EYE_PRESET_COUNT 6
+
+static HMENU g_eye_menu = NULL;
+static int g_eye_tenths = 14;
+static const int g_eye_presets[EYE_PRESET_COUNT] = { 10, 12, 14, 15, 16, 60 };
+
+static void RefreshEyeMenu(void) {
+    char text[32];
+    int i;
+    if (!g_eye_menu) return;
+    sprintf(text, "Eye Height: %d.%d", g_eye_tenths / 10, g_eye_tenths % 10);
+    ModifyMenuA(g_eye_menu, ID_EYE_LABEL, MF_BYCOMMAND | MF_STRING | MF_GRAYED, ID_EYE_LABEL, text);
+    for (i = 0; i < EYE_PRESET_COUNT; i++) {
+        CheckMenuItem(g_eye_menu, ID_EYE_PRESET + i,
+                      MF_BYCOMMAND | (g_eye_presets[i] == g_eye_tenths ? MF_CHECKED : MF_UNCHECKED));
+    }
+}
+
+static void SetEyeTenths(int tenths) {
+    float feet, new_eye;
+    if (tenths < EYE_MIN_TENTHS) tenths = EYE_MIN_TENTHS;
+    if (tenths > EYE_MAX_TENTHS) tenths = EYE_MAX_TENTHS;
+    g_eye_tenths = tenths;
+    feet = playerdata.y - playerdata.eye_height;
+    new_eye = 0.1f * (float)tenths;
+    playerdata.eye_height = new_eye;
+    playerdata.height = (new_eye + 0.2f > 1.8f) ? (new_eye + 0.2f) : 1.8f;
+    playerdata.y = feet + new_eye;
+    update_camera(&viewport, &playerdata);
+    RefreshEyeMenu();
+}
+
 static void RefreshGodMenu(void) {
     if (!g_god_menu) return;
     CheckMenuItem(g_god_menu, ID_GOD_TOGGLE,
@@ -366,6 +405,8 @@ static LRESULT CALLBACK PackWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         RefreshSpeedMenu();
     } else if (msg == WM_INITMENUPOPUP && (HMENU)wp == g_god_menu) {
         RefreshGodMenu();
+    } else if (msg == WM_INITMENUPOPUP && (HMENU)wp == g_eye_menu) {
+        RefreshEyeMenu();
     } else if (msg == WM_ENTERMENULOOP) {
         g_mouse_in_menu = 1;
         if (g_mouse_enabled) SetCursorHidden(0);
@@ -395,6 +436,13 @@ static LRESULT CALLBACK PackWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             playerdata.god_mode = !playerdata.god_mode;
             if (playerdata.god_mode) playerdata.Ymot = 0.0f;
             RefreshGodMenu();
+            return 0;
+        }
+        if (id == ID_EYE_UP)    { SetEyeTenths(g_eye_tenths + 1); return 0; }
+        if (id == ID_EYE_DOWN)  { SetEyeTenths(g_eye_tenths - 1); return 0; }
+        if (id == ID_EYE_RESET) { SetEyeTenths(14); return 0; }
+        if (id >= ID_EYE_PRESET && id < ID_EYE_PRESET + EYE_PRESET_COUNT) {
+            SetEyeTenths(g_eye_presets[id - ID_EYE_PRESET]);
             return 0;
         }
         if (id >= ID_SPEED_PRESET && id < ID_SPEED_PRESET + SPEED_PRESET_COUNT) {
@@ -471,6 +519,25 @@ static void InstallPacksMenu(void) {
         RefreshGodMenu();
         if (!InsertMenuA(bar, 5, MF_BYPOSITION | MF_POPUP | MF_STRING, (UINT_PTR)g_god_menu, "&God Mode")) {
             AppendMenuA(bar, MF_POPUP | MF_STRING, (UINT_PTR)g_god_menu, "&God Mode");
+        }
+    }
+    g_eye_menu = CreatePopupMenu();
+    if (g_eye_menu) {
+        int i;
+        AppendMenuA(g_eye_menu, MF_STRING | MF_GRAYED, ID_EYE_LABEL, "Eye Height");
+        AppendMenuA(g_eye_menu, MF_SEPARATOR, 0, NULL);
+        AppendMenuA(g_eye_menu, MF_STRING, ID_EYE_UP, "&Higher (+0.1)");
+        AppendMenuA(g_eye_menu, MF_STRING, ID_EYE_DOWN, "&Lower (-0.1)");
+        AppendMenuA(g_eye_menu, MF_STRING, ID_EYE_RESET, "&Reset (1.4)");
+        AppendMenuA(g_eye_menu, MF_SEPARATOR, 0, NULL);
+        for (i = 0; i < EYE_PRESET_COUNT; i++) {
+            char label[16];
+            sprintf(label, "%d.%d", g_eye_presets[i] / 10, g_eye_presets[i] % 10);
+            AppendMenuA(g_eye_menu, MF_STRING, ID_EYE_PRESET + i, label);
+        }
+        RefreshEyeMenu();
+        if (!InsertMenuA(bar, 6, MF_BYPOSITION | MF_POPUP | MF_STRING, (UINT_PTR)g_eye_menu, "&Eye Height")) {
+            AppendMenuA(bar, MF_POPUP | MF_STRING, (UINT_PTR)g_eye_menu, "&Eye Height");
         }
     }
     g_engine_proc = (WNDPROC)GetWindowLongA(g_engine_hwnd, GWL_WNDPROC);
@@ -555,10 +622,14 @@ void videoloop() {
     // text API test: drawn last so it ends up on top of the scene
 	if (debug_toggle == TRUE) {
 		int ms = _GetFrameRate();
-		_Print_string(4, 4, "LEGACY OF THE CHAOS SOUL c0.09_10", 0xFFFFFFFF);
+		int eye_tenths = (int)(playerdata.eye_height * 10.0f + 0.5f);
+		char eye_buf[24];
+		sprintf(eye_buf, "EYE:  %d.%d", eye_tenths / 10, eye_tenths % 10);
+		_Print_string(4, 4, "LEGACY OF THE CHAOS SOUL c0.09_11", 0xFFFFFFFF);
 		_Print_string(4, 14, "FPS:\nX:\nY:\nZ:", 0xFFFFFF00);
 		_Print_string(4, 46, "PACK:", 0xFFFFFF00);
 		_Print_string(4 + 6 * TEXT_CELL_W, 46, TexPack_Label(TexPack_Current()), 0xFFFFFF00);
+		_Print_string(4, 54, eye_buf, 0xFFFFFF00);
 		_Print_int(6 + 4 * TEXT_CELL_W, 14, ms > 0 ? 1000 / ms : 0, 0xFFFFFF00); // _GetFrameRate() can be 0 or -1
 		_Print_int(6 + 2 * TEXT_CELL_W, 22, (int)playerdata.x, 0xFFFFFF00);
 		_Print_int(6 + 2 * TEXT_CELL_W, 30, (int)playerdata.y, 0xFFFFFF00);
@@ -613,11 +684,11 @@ int main() {
     viewdata.vfov = 80;
     
     playerdata.x = 0;
-    playerdata.y = 32.0f;
+    playerdata.y = 27.4f;
     playerdata.z = 0;
     playerdata.width = 1.6f;
-    playerdata.height = 8.0f;
-    playerdata.eye_height = 6.0f;
+    playerdata.height = 1.8f;
+    playerdata.eye_height = 1.4f;
 
     CollisionTile boundary = {0};
 
