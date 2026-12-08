@@ -21,12 +21,33 @@
 #define MAP_TEX_FLOOR   2
 #define MAP_TEX_CEILING 3
 
+
 typedef struct {
 	float x, y, z;     // spawn position of the FEET
 	float yaw, pitch;  // start view angles, degrees
 	float kill_y;      // fall below this y and the player respawns
 	uint32_t sky_color;
 } MapSpawn;
+
+typedef struct {
+
+	int flags;
+	int CollisionOffset;
+	int RenderOffset;
+	int CollisionSize;
+	int RenderSize;
+	int *backround;
+	int sky_color;
+	int totalmapsize;
+	float width;
+	float height;
+	float depth;
+	int* map_OffsetAddr;
+	MapSpawn spawn;
+
+} LevelHeader;
+
+
 
 void Map_Init(void);
 int  Map_Scan(void);
