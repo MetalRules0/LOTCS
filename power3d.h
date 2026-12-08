@@ -147,23 +147,7 @@ typedef struct {
 
 } MapSettings;
 
-typedef struct {
 
-	int flags;
-	int CollisionOffset;
-	int RenderOffset;
-	int CollisionSize;
-	int RenderSize;
-	int *backround;
-	int sky_color;
-	int totalmapsize;
-	float width;
-	float height;
-	float depth;
-	int* map_OffsetAddr;
-
-
-} LevelHeader;
 
 P3D_IMPORT void _StartEngine();
 P3D_IMPORT int _SetCoreProc(void (*funcptr)(), char type);
