@@ -56,6 +56,6 @@ See [`textures/README.txt`](./textures/README.txt). RLE-compressed BMPs are not 
 
 > ###### License: This code is licensed under GNU GPL v3. Read [LICENSE](./LICENSE) for more details.
 
-## Weekly TODO:
+## Weekly To Do:
 - Verify collision is working and the player cannot clip through collision tiles
 - Make sure gravity is working properly and the player accelerates to 9.8 M/S when falling and does not exceed that or fall through the floor
