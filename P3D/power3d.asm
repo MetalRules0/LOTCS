@@ -80,7 +80,7 @@ scrdef        dd 00000042h
 engineHeap      dd 0    
 engineStatus    db 0
 ALIGN 4
-infotext      db "Power3D engine version 0.0.1", 0
+infotext      db "Power3D engine version 0.0.2", 0
 discordlnk    db "Our Public Dicord server:", 0Dh, 0Ah, "https://discord.gg/tKYgqtpdcc", 0
 
 ALIGN 4
