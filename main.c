@@ -13,7 +13,7 @@
 #include "polygon.h" // done
 #include "render.h" // 3D renderer (render.c, triangle.c, texture.c)
 #include "texpack.h" // texture pack scanning / hot swapping
-
+#include "map.h"
 
 Player playerdata;
 Camera viewport; 

@@ -6,6 +6,7 @@
 #include <stdbool.h>
 #include "power3d.h"
 #include "collide.h"
+#include "map.h"
 
 typedef struct {
 

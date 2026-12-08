@@ -148,7 +148,6 @@ typedef struct {
 } MapSettings;
 
 
-
 P3D_IMPORT void _StartEngine();
 P3D_IMPORT int _SetCoreProc(void (*funcptr)(), char type);
 P3D_IMPORT void _SetWindowTitle(char* WindowTitle);

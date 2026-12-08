@@ -2,6 +2,7 @@
 #define COLLISION_H
 #include <stdint.h>
 #include "power3d.h"
+#include "map.h"
 // remove duplicate includes
 
 #define COLLISION_FLOOR 0x01

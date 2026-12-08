@@ -26,7 +26,7 @@ CFLAGS=(-std=c99 -march=i586 "${Compiler[@]}" -Wall -Wextra -Wpedantic)
 # vmath.c, matrix.c, triangle.c and polygon.c).
 # The rasterizer inner loops get -O2: speed matters there, size everywhere else.
 OBJS=()
-for src in main camera player collide polygon vmath matrix texture render triangle texpack map; do
+for src in main camera player collide polygon vmath matrix texture render triangle texpack; do
     opt=-Os
     [ "$src" = "triangle" ] && opt=-O2
     $CC "${CFLAGS[@]}" $opt -c $src.c -o $src.o || exit 1
