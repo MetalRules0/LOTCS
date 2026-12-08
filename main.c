@@ -163,6 +163,32 @@ static void AddBox(LevelHeader *map, float x0, float y0, float z0, float x1, flo
     AddQuad(map, V3(x0, y0, z1), V3(x0, y0, z0), V3(x1, y0, z0), V3(x1, y0, z1), tex_y, col, 1, 1, RT_VISIBLE);
 }
 
+static void AddSolidBox(LevelHeader *map, float x0, float y0, float z0, float x1, float y1, float z1,
+                        int tex_z, int tex_x, int tex_y) {
+    CollisionTile box = {0};
+    AddBox(map, x0, y0, z0, x1, y1, z1, tex_z, tex_x, tex_y);
+    box.flags = COLLISION_BOX;
+    box.xpos = (x0 + x1) * 0.5f;
+    box.ypos = (y0 + y1) * 0.5f;
+    box.zpos = (z0 + z1) * 0.5f;
+    box.xsize = x1 - x0;
+    box.xrot  = y1 - y0;
+    box.zsize = z1 - z0;
+    AddCollisionTile(map, &box);
+}
+
+static void AddWallCollision(LevelHeader *map, uint8_t flags, float x, float y, float z,
+                             float height, float span) {
+    CollisionTile wall = {0};
+    wall.flags = flags;
+    wall.xpos = x;
+    wall.ypos = y;
+    wall.zpos = z;
+    wall.xsize = height;
+    wall.zsize = span;
+    AddCollisionTile(map, &wall);
+}
+
 // ---------------------------------------------------------------------------
 // textures
 // ---------------------------------------------------------------------------
@@ -459,7 +485,7 @@ static void PollMouseCamera(void) {}
 static int IsKeyDownFocused(int vk) { (void)vk; return 0; }
 #endif
 
-#define ROOM_LIMIT 240.0f
+#define ROOM_LIMIT 16.0f
 
 static float ClampToRoom(float v) {
     if (v > ROOM_LIMIT) return ROOM_LIMIT;
@@ -529,7 +555,7 @@ void videoloop() {
     // text API test: drawn last so it ends up on top of the scene
 	if (debug_toggle == TRUE) {
 		int ms = _GetFrameRate();
-		_Print_string(4, 4, "LEGACY OF THE CHAOS SOUL c0.09_09", 0xFFFFFFFF);
+		_Print_string(4, 4, "LEGACY OF THE CHAOS SOUL c0.09_10", 0xFFFFFFFF);
 		_Print_string(4, 14, "FPS:\nX:\nY:\nZ:", 0xFFFFFF00);
 		_Print_string(4, 46, "PACK:", 0xFFFFFF00);
 		_Print_string(4 + 6 * TEXT_CELL_W, 46, TexPack_Label(TexPack_Current()), 0xFFFFFF00);
@@ -587,11 +613,11 @@ int main() {
     viewdata.vfov = 80;
     
     playerdata.x = 0;
-    playerdata.y = 27.6f;
+    playerdata.y = 32.0f;
     playerdata.z = 0;
-    playerdata.width = 0.8f;
-    playerdata.height = 1.8f;
-    playerdata.eye_height = 1.6f;
+    playerdata.width = 1.6f;
+    playerdata.height = 8.0f;
+    playerdata.eye_height = 6.0f;
 
     CollisionTile boundary = {0};
 
@@ -619,7 +645,15 @@ int main() {
     
 
     // --- the cube: 2 units wide, standing on the floor in front of the player ---
-    AddBox(&gym, -1.0f, 26.0f, 5.0f, 1.0f, 28.0f, 7.0f, tex_crate16, tex_crate16, tex_tile8);
+    AddSolidBox(&gym, -1.0f, 26.0f, 5.0f, 1.0f, 28.0f, 7.0f, tex_crate16, tex_crate16, tex_tile8);
+
+    // --- stairs next to the crate (+X side, climbing from x = 5 up to x = 1) ---
+    for (int s = 0; s < 4; s++) {
+        float sx1 = 5.0f - (float)s;
+        float sx0 = sx1 - 1.0f;
+        float sy1 = 26.5f + 0.5f * (float)s;
+        AddSolidBox(&gym, sx0, yf, 5.0f, sx1, sy1, 7.0f, tex_crate16, tex_crate16, tex_tile8);
+    }
 
     boundary.xpos = 0;
     boundary.zpos = 0;
@@ -628,7 +662,17 @@ int main() {
     boundary.zsize = z1 - z0;
     boundary.flags = COLLISION_FLOOR;
 
-    AddCollisionTile(&gym, &boundary);  
+    AddCollisionTile(&gym, &boundary);
+
+    // --- wall collisions matching the four room walls ---
+    {
+        const float ymid = (yf + yt) * 0.5f;
+        const float wh = yt - yf;
+        AddWallCollision(&gym, COLLISION_WALL_X, 0.0f, ymid, z1, wh, x1 - x0); // +Z
+        AddWallCollision(&gym, COLLISION_WALL_X, 0.0f, ymid, z0, wh, x1 - x0); // -Z
+        AddWallCollision(&gym, COLLISION_WALL_Z, x1, ymid, 0.0f, wh, z1 - z0); // +X
+        AddWallCollision(&gym, COLLISION_WALL_Z, x0, ymid, 0.0f, wh, z1 - z0); // -X
+    }
 
     //load the main level
     make_camera(&viewport, &viewdata, &playerdata);

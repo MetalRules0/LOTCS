@@ -7,6 +7,7 @@
 #define COLLISION_FLOOR 0x01
 #define COLLISION_WALL_X 0x03
 #define COLLISION_WALL_Z 0x02 
+#define COLLISION_BOX 0x04
 
 typedef struct {
 
