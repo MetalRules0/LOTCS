@@ -55,3 +55,7 @@ See [`textures/README.txt`](./textures/README.txt). RLE-compressed BMPs are not 
 `texpack.c/.h` does the scanning and swapping (Win32 `FindFirstFileA` only, so it runs on Windows 95 and up).
 
 > ###### License: This code is licensed under GNU GPL v3. Read [LICENSE](./LICENSE) for more details.
+
+## Weekly TODO:
+> Verify collision is working and the player cannot clip through collision tiles
+> Make sure gravity is working properly and the player accelerates to 9.8 M/S when falling and does not exceed that or fall through the floor
