@@ -26,7 +26,7 @@ CFLAGS=(-std=c99 -march=i586 "${Compiler[@]}" -Wall -Wextra -Wpedantic)
 # vmath.c, matrix.c, triangle.c and polygon.c).
 # The rasterizer inner loops get -O2: speed matters there, size everywhere else.
 OBJS=()
-for src in main camera player collide polygon vmath matrix texture render triangle texpack; do
+for src in main camera player collide polygon vmath matrix texture render triangle texpack map; do
     opt=-Os
     [ "$src" = "triangle" ] && opt=-O2
     $CC "${CFLAGS[@]}" $opt -c $src.c -o $src.o || exit 1
@@ -38,6 +38,8 @@ rm -f "${OBJS[@]}"
 
 # Texture packs: textures\Default\ plus any extra textures\<pack name>\ folders, loaded by LOTCS.EXE from next to it
 cp -r textures bin/textures
+# Maps: maps\*.lotcsmap, listed in the game's Maps menu
+cp -r maps bin/maps
 
 # Manage build artifacts 
 rm P3D/power3d.a P3D/power3d.lib icon.o

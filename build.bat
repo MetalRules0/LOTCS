@@ -110,7 +110,7 @@ echo [3/4] Compiling LOTCS...
 set "CFLAGS=-std=c99 -march=i586 -ffunction-sections -fdata-sections -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-ident -fomit-frame-pointer -Wall -Wextra -Wpedantic"
 set "OBJS="
 
-for %%S in (main camera player collide polygon vmath matrix texture render triangle texpack) do call :compile %%S
+for %%S in (main camera player collide polygon vmath matrix texture render triangle texpack map) do call :compile %%S
 if errorlevel 1 exit /b 1
 
 "%CC%" %OBJS% icon.o P3D\power3d.a -Wl,--subsystem,windows:4.0 -Wl,--gc-sections -o bin\LOTCS.EXE
@@ -127,12 +127,13 @@ del /q %OBJS% icon.o >nul 2>&1
 del /q P3D\power3d.a P3D\power3d.lib P3D\power3d.obj P3D\power3d.exp P3D\rsrc.res >nul 2>&1
 move /y P3D\power3d.dll bin\Power3D.dll >nul
 xcopy /e /i /q /y textures bin\textures >nul
+xcopy /e /i /q /y maps bin\maps >nul
 
 "%STRIP%" -s bin\LOTCS.EXE
 "%STRIP%" -s bin\Power3D.dll
 
 echo.
-echo Build OK:  bin\LOTCS.EXE  bin\Power3D.dll  bin\textures\
+echo Build OK:  bin\LOTCS.EXE  bin\Power3D.dll  bin\textures\  bin\maps\
 exit /b 0
 
 rem ---- compile one source file; the rasterizer gets -O2, everything else -Os ----

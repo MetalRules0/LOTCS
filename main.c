@@ -12,6 +12,7 @@
 #include "polygon.h" // done
 #include "render.h" // 3D renderer (render.c, triangle.c, texture.c)
 #include "texpack.h" // texture pack scanning / hot swapping
+#include "map.h" // maps\*.lotcsmap scanning / loading
 
 
 Player playerdata;
@@ -23,6 +24,17 @@ int fps_count; // for later ; MetalRules
 int tps_count;
 
 #define MAX_LEVEL_TILES 512
+
+// texture slots, registered once in main() (map files refer to these by index)
+static int g_tex_wall = -1;
+static int g_tex_crate = -1;
+static int g_tex_floor = -1;
+static int g_tex_ceiling = -1;
+
+// current map (-1 = the built-in gym) and its spawn point
+static MapSpawn g_spawn;
+static float g_kill_y = -64.0f;
+static int g_current_map = -1;
 
 // ---------------------------------------------------------------------------
 // level building
@@ -190,6 +202,96 @@ static void AddWallCollision(LevelHeader *map, uint8_t flags, float x, float y, 
 }
 
 // ---------------------------------------------------------------------------
+// levels
+// ---------------------------------------------------------------------------
+
+static const MapSpawn g_default_spawn = {
+    0.0f, 26.0f, 0.0f,  // feet on the gym floor
+    0.0f, 0.0f,         // yaw / pitch
+    -64.0f,             // respawn if you fall below this
+    SKYCOLOR
+};
+
+// The original room, built in code. Also used when "Maps -> Built-in Gym" is
+// selected after loading a map file.
+static void BuildDefaultGym(LevelHeader *map) {
+
+    const float x0 = -16.0f, x1 = 16.0f, z0 = -16.0f, z1 = 16.0f, yf = 26.0f, yt = 42.0f;
+    CollisionTile boundary = {0};
+
+    *map = NewLevel(256, 64, 256);
+    map->sky_color = (int)SKYCOLOR;
+    if (!map->map_OffsetAddr) return;
+
+    // floor (seen from above, +Z up the screen) - tiled 16 times
+    AddQuad(map, V3(x0, yf, z0), V3(x0, yf, z1), V3(x1, yf, z1), V3(x1, yf, z0), g_tex_floor, GRASSCOLOR, 24, 24, RT_VISIBLE);
+    // ceiling (the top of the gym)
+    AddQuad(map, V3(x0, yt, z0), V3(x0, yt, z1), V3(x1, yt, z1), V3(x1, yt, z0), g_tex_ceiling, GRASSCOLOR, 6, 6, RT_VISIBLE | RT_DOUBLESIDED);
+    // walls, seen from INSIDE the room
+    AddQuad(map, V3(x0, yf, z1), V3(x0, yt, z1), V3(x1, yt, z1), V3(x1, yf, z1), g_tex_wall, WALLCOLOR, 32, 20, RT_VISIBLE); // +Z
+    AddQuad(map, V3(x1, yf, z0), V3(x1, yt, z0), V3(x0, yt, z0), V3(x0, yf, z0), g_tex_wall, WALLCOLOR, 32, 20, RT_VISIBLE); // -Z
+    AddQuad(map, V3(x1, yf, z1), V3(x1, yt, z1), V3(x1, yt, z0), V3(x1, yf, z0), g_tex_wall, WALLCOLOR, 32, 20, RT_VISIBLE); // +X
+    AddQuad(map, V3(x0, yf, z0), V3(x0, yt, z0), V3(x0, yt, z1), V3(x0, yf, z1), g_tex_wall, WALLCOLOR, 32, 20, RT_VISIBLE); // -X
+
+    // the cube: 2 units wide, standing on the floor in front of the player
+    AddSolidBox(map, -1.0f, 26.0f, 5.0f, 1.0f, 28.0f, 7.0f, g_tex_crate, g_tex_crate, g_tex_floor);
+
+    // stairs next to the crate (+X side, climbing from x = 5 up to x = 1)
+    for (int s = 0; s < 4; s++) {
+        float sx1 = 5.0f - (float)s;
+        float sx0 = sx1 - 1.0f;
+        float sy1 = 26.5f + 0.5f * (float)s;
+        AddSolidBox(map, sx0, yf, 5.0f, sx1, sy1, 7.0f, g_tex_crate, g_tex_crate, g_tex_floor);
+    }
+
+    boundary.xpos = 0;
+    boundary.zpos = 0;
+    boundary.ypos = yf;
+    boundary.xsize = x1 - x0;
+    boundary.zsize = z1 - z0;
+    boundary.flags = COLLISION_FLOOR;
+    AddCollisionTile(map, &boundary);
+
+    // wall collisions matching the four room walls
+    {
+        const float ymid = (yf + yt) * 0.5f;
+        const float wh = yt - yf;
+        AddWallCollision(map, COLLISION_WALL_X, 0.0f, ymid, z1, wh, x1 - x0); // +Z
+        AddWallCollision(map, COLLISION_WALL_X, 0.0f, ymid, z0, wh, x1 - x0); // -Z
+        AddWallCollision(map, COLLISION_WALL_Z, x1, ymid, 0.0f, wh, z1 - z0); // +X
+        AddWallCollision(map, COLLISION_WALL_Z, x0, ymid, 0.0f, wh, z1 - z0); // -X
+    }
+}
+
+// Put the player at a spawn point (spawn.y is the floor position of the feet).
+static void ApplySpawn(const MapSpawn *sp) {
+    g_spawn = *sp;
+    g_kill_y = sp->kill_y;
+
+    playerdata.x = sp->x;
+    playerdata.z = sp->z;
+    playerdata.y = sp->y + playerdata.eye_height;
+    playerdata.yrot = sp->yaw;
+    playerdata.xrot = sp->pitch;
+    playerdata.Xmot = 0.0f;
+    playerdata.Ymot = 0.0f;
+    playerdata.Zmot = 0.0f;
+    playerdata.is_onground = FALSE;
+    playerdata.bb = Get_AABB_Player(&playerdata);
+    update_camera(&viewport, &playerdata);
+}
+
+static void ResetToBuiltIn(void) {
+    LevelHeader next;
+    BuildDefaultGym(&next);
+    if (!next.map_OffsetAddr) return;
+    Map_Free(&gym);
+    gym = next;
+    g_current_map = -1;
+    ApplySpawn(&g_default_spawn);
+}
+
+// ---------------------------------------------------------------------------
 // textures
 // ---------------------------------------------------------------------------
 
@@ -332,6 +434,56 @@ static void RefreshGodMenu(void) {
                   MF_BYCOMMAND | (playerdata.god_mode ? MF_CHECKED : MF_UNCHECKED));
 }
 
+#define ID_MAP_BUILTIN 4000
+#define ID_MAP_BASE    4010
+#define ID_MAP_RELOAD  4100
+static HMENU g_maps_menu = NULL;
+
+static void FillMapsMenu(void) {
+    int i, n;
+    if (!g_maps_menu) return;
+    n = GetMenuItemCount(g_maps_menu);
+    while (n-- > 0) DeleteMenu(g_maps_menu, 0, MF_BYPOSITION);
+
+    AppendMenuA(g_maps_menu, MF_STRING | (g_current_map < 0 ? MF_CHECKED : 0),
+                ID_MAP_BUILTIN, "&Built-in Gym");
+    for (i = 0; i < Map_Count(); i++) {
+        char text[2 * MAP_NAME_MAX + 2];
+        const char *label = Map_Label(i);
+        size_t o = 0;
+        while (*label && o + 2 < sizeof(text)) {
+            if (*label == '&') text[o++] = '&';
+            text[o++] = *label++;
+        }
+        text[o] = 0;
+        AppendMenuA(g_maps_menu, MF_STRING | (i == g_current_map ? MF_CHECKED : 0),
+                    ID_MAP_BASE + i, text);
+    }
+    if (Map_Count() == 0) {
+        AppendMenuA(g_maps_menu, MF_STRING | MF_GRAYED, 0, "(no maps in maps folder)");
+    }
+    AppendMenuA(g_maps_menu, MF_SEPARATOR, 0, NULL);
+    AppendMenuA(g_maps_menu, MF_STRING, ID_MAP_RELOAD, "&Reload list");
+}
+
+static int LoadMapByIndex(int index) {
+    LevelHeader next;
+    MapSpawn spawn;
+    char text[2 * MAP_NAME_MAX + 80];
+
+    if (Map_LoadIndex(index, &next, &spawn) != 0) {
+        sprintf(text, "Could not load \"%s\":\n%s", Map_Label(index), Map_LastError());
+        MessageBoxA(g_engine_hwnd, text, "Legacy of the Chaos Soul", MB_OK | MB_ICONWARNING);
+        return 0;
+    }
+
+    Map_Free(&gym);
+    gym = next;
+    g_current_map = index;
+    ApplySpawn(&spawn);
+    return 1;
+}
+
 static int IsKeyDownFocused(int vk) {
     return g_engine_hwnd && GetForegroundWindow() == g_engine_hwnd &&
            (GetAsyncKeyState(vk) & 0x8000) != 0;
@@ -366,6 +518,9 @@ static LRESULT CALLBACK PackWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         RefreshSpeedMenu();
     } else if (msg == WM_INITMENUPOPUP && (HMENU)wp == g_god_menu) {
         RefreshGodMenu();
+    } else if (msg == WM_INITMENUPOPUP && (HMENU)wp == g_maps_menu) {
+        Map_Scan();
+        FillMapsMenu();
     } else if (msg == WM_ENTERMENULOOP) {
         g_mouse_in_menu = 1;
         if (g_mouse_enabled) SetCursorHidden(0);
@@ -416,6 +571,19 @@ static LRESULT CALLBACK PackWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
         if (id == ID_PACK_RELOAD) {
             TexPack_Rescan();
+            return 0;
+        }
+        if (id == ID_MAP_BUILTIN) {
+            ResetToBuiltIn();
+            return 0;
+        }
+        if (id == ID_MAP_RELOAD) {
+            Map_Scan();
+            FillMapsMenu();
+            return 0;
+        }
+        if (id >= ID_MAP_BASE && id < ID_MAP_BASE + MAP_MAX_FILES) {
+            LoadMapByIndex(id - ID_MAP_BASE);
             return 0;
         }
     }
@@ -473,6 +641,13 @@ static void InstallPacksMenu(void) {
             AppendMenuA(bar, MF_POPUP | MF_STRING, (UINT_PTR)g_god_menu, "&God Mode");
         }
     }
+    g_maps_menu = CreatePopupMenu();
+    if (g_maps_menu) {
+        FillMapsMenu();
+        if (!InsertMenuA(bar, 6, MF_BYPOSITION | MF_POPUP | MF_STRING, (UINT_PTR)g_maps_menu, "&Maps")) {
+            AppendMenuA(bar, MF_POPUP | MF_STRING, (UINT_PTR)g_maps_menu, "&Maps");
+        }
+    }
     g_engine_proc = (WNDPROC)GetWindowLongA(g_engine_hwnd, GWL_WNDPROC);
     SetWindowLongA(g_engine_hwnd, GWL_WNDPROC, (LONG)(LONG_PTR)PackWndProc);
     DrawMenuBar(g_engine_hwnd);
@@ -484,14 +659,6 @@ static int g_mouse_enabled = 0;
 static void PollMouseCamera(void) {}
 static int IsKeyDownFocused(int vk) { (void)vk; return 0; }
 #endif
-
-#define ROOM_LIMIT 16.0f
-
-static float ClampToRoom(float v) {
-    if (v > ROOM_LIMIT) return ROOM_LIMIT;
-    if (v < -ROOM_LIMIT) return -ROOM_LIMIT;
-    return v;
-}
 
 #define DEG2RAD 0.01745329251994329577f // player/camera angles are stored in degrees
 
@@ -525,8 +692,7 @@ void gameloop() {
     }
 
     MovePlayer_xyz(&playerdata, &gym);
-    playerdata.x = ClampToRoom(playerdata.x);
-    playerdata.z = ClampToRoom(playerdata.z);
+    if (playerdata.y < g_kill_y) ApplySpawn(&g_spawn);
     update_camera(&viewport, &playerdata); 
 
     
@@ -535,7 +701,7 @@ void gameloop() {
 }
 
 void videoloop() {
-    _DrawSky(0, SKYCOLOR); // flags unused for now; fills the whole video layer
+    _DrawSky(0, gym.sky_color ? (uint32_t)gym.sky_color : SKYCOLOR); // flags unused for now; fills the whole video layer
 
     void *framebuffer = _GetFrameBuffer();
     PollMouseCamera();
@@ -555,7 +721,7 @@ void videoloop() {
     // text API test: drawn last so it ends up on top of the scene
 	if (debug_toggle == TRUE) {
 		int ms = _GetFrameRate();
-		_Print_string(4, 4, "LEGACY OF THE CHAOS SOUL c0.09_11 edit_1", 0xFFFFFFFF);
+		_Print_string(4, 4, "LEGACY OF THE CHAOS SOUL c0.09_12", 0xFFFFFFFF);
 		_Print_string(4, 14, "FPS:\nX:\nY:\nZ:", 0xFFFFFF00);
 		_Print_string(4, 46, "PACK:", 0xFFFFFF00);
 		_Print_string(4 + 6 * TEXT_CELL_W, 46, TexPack_Label(TexPack_Current()), 0xFFFFFF00);
@@ -612,69 +778,23 @@ int main() {
     viewdata.UpdateMode = 1;
     viewdata.vfov = 80;
     
-    playerdata.x = 0;
-    playerdata.y = 26.9f;
-    playerdata.z = 0;
     playerdata.width = 1.6f;
     playerdata.height = 1.8f;
     playerdata.eye_height = 0.9f;
 
-    CollisionTile boundary = {0};
-
-    gym = NewLevel(256, 64, 256);
-
     // --- textures: one BMP per bit depth, so all three loaders get used -------
     TexPack_Init();
-    int tex_brick24 = TexPack_Register("gym_wall.bmp",   0xFF3060C0); // 24 bit
-    int tex_crate16 = TexPack_Register("crate16.bmp", 0xFFC09040); // 16 bit (5-6-5)
-    int tex_tile8   = TexPack_Register("gym_floor.bmp",   0xFF3060C0); //  8 bit (palette)
-    int tex_ceiling = TexPack_Register("gym_top.bmp",   0xFF021845);
+    g_tex_wall    = TexPack_Register("gym_wall.bmp",  0xFF3060C0); // 24 bit
+    g_tex_crate   = TexPack_Register("crate16.bmp",   0xFFC09040); // 16 bit (5-6-5)
+    g_tex_floor   = TexPack_Register("gym_floor.bmp", 0xFF3060C0); //  8 bit (palette)
+    g_tex_ceiling = TexPack_Register("gym_top.bmp",   0xFF021845);
 
+    // --- the built-in room, then any *.lotcsmap files in maps\ next to the EXE
+    BuildDefaultGym(&gym);
+    Map_Init();
+    ApplySpawn(&g_default_spawn);
 
-    // --- the room: floor at y = 26, walls up to y = 42, x/z from -16 to 16 ---
-        const float x0 = -16.0f, x1 = 16.0f, z0 = -16.0f, z1 = 16.0f, yf = 26.0f, yt = 42.0f;
-        // floor (seen from above, +Z up the screen) - tiled 16 times
-        AddQuad(&gym, V3(x0, yf, z0), V3(x0, yf, z1), V3(x1, yf, z1), V3(x1, yf, z0), tex_tile8, GRASSCOLOR, 24, 24, RT_VISIBLE);
-        // ceiling (the top of the gym)
-        AddQuad(&gym, V3(x0, yt, z0), V3(x0, yt, z1), V3(x1, yt, z1), V3(x1, yt, z0), tex_ceiling, GRASSCOLOR, 6, 6, RT_VISIBLE | RT_DOUBLESIDED);
-        // walls, seen from INSIDE the room
-        AddQuad(&gym, V3(x0, yf, z1), V3(x0, yt, z1), V3(x1, yt, z1), V3(x1, yf, z1), tex_brick24, WALLCOLOR, 32, 20, RT_VISIBLE); // +Z
-        AddQuad(&gym, V3(x1, yf, z0), V3(x1, yt, z0), V3(x0, yt, z0), V3(x0, yf, z0), tex_brick24, WALLCOLOR, 32, 20, RT_VISIBLE); // -Z
-        AddQuad(&gym, V3(x1, yf, z1), V3(x1, yt, z1), V3(x1, yt, z0), V3(x1, yf, z0), tex_brick24, WALLCOLOR, 32, 20, RT_VISIBLE); // +X
-        AddQuad(&gym, V3(x0, yf, z0), V3(x0, yt, z0), V3(x0, yt, z1), V3(x0, yf, z1), tex_brick24, WALLCOLOR, 32, 20, RT_VISIBLE);// -X
-    
-
-    // --- the cube: 2 units wide, standing on the floor in front of the player ---
-    AddSolidBox(&gym, -1.0f, 26.0f, 5.0f, 1.0f, 28.0f, 7.0f, tex_crate16, tex_crate16, tex_tile8);
-
-    // --- stairs next to the crate (+X side, climbing from x = 5 up to x = 1) ---
-    for (int s = 0; s < 4; s++) {
-        float sx1 = 5.0f - (float)s;
-        float sx0 = sx1 - 1.0f;
-        float sy1 = 26.5f + 0.5f * (float)s;
-        AddSolidBox(&gym, sx0, yf, 5.0f, sx1, sy1, 7.0f, tex_crate16, tex_crate16, tex_tile8);
-    }
-
-    boundary.xpos = 0;
-    boundary.zpos = 0;
-    boundary.ypos = yf;
-    boundary.xsize = x1 - x0;
-    boundary.zsize = z1 - z0;
-    boundary.flags = COLLISION_FLOOR;
-
-    AddCollisionTile(&gym, &boundary);
-
-    // --- wall collisions matching the four room walls ---
-    {
-        const float ymid = (yf + yt) * 0.5f;
-        const float wh = yt - yf;
-        AddWallCollision(&gym, COLLISION_WALL_X, 0.0f, ymid, z1, wh, x1 - x0); // +Z
-        AddWallCollision(&gym, COLLISION_WALL_X, 0.0f, ymid, z0, wh, x1 - x0); // -Z
-        AddWallCollision(&gym, COLLISION_WALL_Z, x1, ymid, 0.0f, wh, z1 - z0); // +X
-        AddWallCollision(&gym, COLLISION_WALL_Z, x0, ymid, 0.0f, wh, z1 - z0); // -X
-    }
-
-    //load the main level
+    // camera
     make_camera(&viewport, &viewdata, &playerdata);
     _SetWindowTitle("Legacy of the Chaos Soul");
     _SetWindowIcon(500, 32, 32, 1);
@@ -690,5 +810,6 @@ int main() {
     _SetCoreProc(&debugtoggler, 3); // function 3 is only called when the debug menu option is selected
     _StartEngine();
     Render_FreeTextures();
+    Map_Free(&gym);
     return 1;
 }

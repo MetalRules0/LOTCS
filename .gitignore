@@ -5,3 +5,5 @@ bin/
 *.dev
 *BDU
 *Zone.Identifier
+__pycache__/
+*.pyc
