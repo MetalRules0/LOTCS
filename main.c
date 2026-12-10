@@ -15,7 +15,7 @@
 #include "texpack.h" // texture pack scanning / hot swapping
 #include "map.h"
 
-#define GAME_VERSION "LEGACY OF THE CHAOS SOUL c0.09_12"
+#define GAME_VERSION "LEGACY OF THE CHAOS SOUL c0.10"
 
 Player playerdata;
 Camera viewport; 
@@ -201,7 +201,7 @@ static void AddWallCollision(LevelHeader *map, uint8_t flags, float x, float y, 
 static int g_speed_tenths = 10;
 
 static float MoveSpeed(void) {
-    return 0.012f * (float)g_speed_tenths; // 0.012  -> 0.12, 0.03 -> 0.3 
+    return 0.01f * (float)g_speed_tenths; // 0.012  -> 0.12, 0.03 -> 0.3 
 }
 
 #ifdef _WIN32
@@ -503,15 +503,15 @@ void gameloop() {
     
     float move_x = 0.0f, move_z = 0.0f;
 
-    if (_iskeydown(LKEY_UP))   move_z += 0.5f;
-    if (_iskeydown(LKEY_DOWN)) move_z -= 0.5f;
+    if (_iskeydown(LKEY_UP))   move_z += 0.12f;
+    if (_iskeydown(LKEY_DOWN)) move_z -= 0.12f;
 
     if (g_mouse_enabled) {
-        if (_iskeydown(LKEY_RIGHT)) move_x += 0.5f;
-        if (_iskeydown(LKEY_LEFT))  move_x -= 0.5f;
+        if (_iskeydown(LKEY_RIGHT)) move_x += 0.12f;
+        if (_iskeydown(LKEY_LEFT))  move_x -= 0.12f;
     } else {
-        if (_iskeydown(LKEY_RIGHT)) TurnPlayer(&playerdata,  10.0f, 0.0f, 85.0f, -85.0f);
-        if (_iskeydown(LKEY_LEFT))  TurnPlayer(&playerdata, -10.0f, 0.0f, 85.0f, -85.0f);
+        if (_iskeydown(LKEY_RIGHT)) TurnPlayer(&playerdata,  22.0f, 0.0f, 85.0f, -85.0f);
+        if (_iskeydown(LKEY_LEFT))  TurnPlayer(&playerdata, -22.0f, 0.0f, 85.0f, -85.0f);
     }
 
     if (move_x != 0.0f || move_z != 0.0f) MovePlayer_Relative(&playerdata, move_x, move_z, MoveSpeed());
@@ -652,15 +652,8 @@ int main() {
     
 
     // --- the cube: 2 units wide, standing on the floor in front of the player ---
-    AddSolidBox(&gym, -1.0f, 26.0f, 5.0f, 1.0f, 28.0f, 7.0f, tex_board, tex_crate16, tex_tile8);
 
     // --- stairs next to the crate (+X side, climbing from x = 5 up to x = 1) ---
-    for (int s = 0; s < 4; s++) {
-        float sx1 = 5.0f - (float)s;
-        float sx0 = sx1 - 1.0f;
-        float sy1 = 26.5f + 0.5f * (float)s;
-        AddSolidBox(&gym, sx0, yf, 5.0f, sx1, sy1, 7.0f, tex_crate16, tex_crate16, tex_tile8);
-    }
 
     boundary.xpos = 0;
     boundary.zpos = 0;
